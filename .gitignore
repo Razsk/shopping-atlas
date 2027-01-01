@@ -14,6 +14,13 @@
 *token*.json
 *secret*.json
 
+# Spreadsheet & data exports
+*.csv
+*.tsv
+*.xlsx
+*.xls
+*.ods
+
 # Dependencies & build outputs
 node_modules/
 dist/

@@ -237,7 +237,7 @@ clasp deployments
 clasp deploy --deploymentId <EXISTING_DEPLOYMENT_ID> --description "Update UI"
 ```
 
-The included workflow ([`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)) automatically runs security and syntax checks on every push/PR (`MYSELF` access, no `doPost`, valid JS syntax). To enable automatic Web App deploys on pushes to `main`, add these repository secrets:
+The included workflow ([`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)) runs [`gitleaks`](https://github.com/gitleaks/gitleaks-action) secret scanning and [`scripts/verify.mjs`](scripts/verify.mjs) (manifest `MYSELF` access, no `doPost`, valid JS syntax, no hardcoded Spreadsheet ID, forbidden tracked files, and secret/ID pattern checks) on every push and PR. You can also run `node scripts/verify.mjs` locally before committing. To enable automatic Web App deploys on pushes to `main`, add these repository secrets:
 
 - `CLASPRC_JSON` — contents of `~/.clasprc.json` from `clasp login`
 - `SCRIPT_ID` — your Apps Script project ID
@@ -248,7 +248,8 @@ If any of those secrets are not configured, the `deploy` job skips gracefully wh
 ## Security & Privacy
 
 - Keep your Google Sheet private to your Google account.
-- Never commit `.clasp.json`, `.clasprc.json`, `.env`, service-account keys, or spreadsheet IDs.
+- Never commit `.clasp.json`, `.clasprc.json`, `.env`, service-account keys, spreadsheet exports (`*.csv`, `*.tsv`, `*.xlsx`, `*.xls`, `*.ods`), or real spreadsheet IDs.
+- Enable **GitHub Secret Scanning & Push Protection** on public forks (**Settings → Code security**) so GitHub blocks pushes containing real OAuth tokens or keys automatically.
 - All writes use literal/plain-text storage (`RAW` in `scripts/buylist.mjs`, `'@'` text format across `A:E` and `G:N` in `Code.gs`) to prevent formula injection and date reformatting.
 - All user-supplied values in `Index.html` are HTML-escaped and URLs are restricted to `http://` and `https://`.
 
