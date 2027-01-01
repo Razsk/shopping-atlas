@@ -560,6 +560,21 @@
       color: var(--ordered-fg);
     }
 
+    .badge-status-shipped {
+      background: rgba(129, 140, 248, 0.18);
+      color: #c7d2fe;
+    }
+
+    .badge-status-ready-for-pickup {
+      background: rgba(34, 211, 238, 0.18);
+      color: #a5f3fc;
+    }
+
+    .badge-status-delivered {
+      background: rgba(163, 230, 53, 0.16);
+      color: #d9f99d;
+    }
+
     .badge-status-bought {
       background: var(--bought-bg);
       color: var(--bought-fg);
@@ -885,6 +900,7 @@
             <option value="price">Price</option>
             <option value="added">Date Added</option>
             <option value="bought">Date Bought</option>
+            <option value="closed">Date Closed</option>
           </select>
           <button type="button" id="sortOrderBtn" class="btn-secondary btn-compact" aria-label="Toggle sort direction">&uarr; Asc</button>
         </div>
@@ -936,6 +952,14 @@
               <input type="date" id="filterBoughtFrom" aria-label="Bought from date">
               <input type="date" id="filterBoughtTo" aria-label="Bought to date">
             </div>
+          </div>
+        </div>
+
+        <div class="filter-field">
+          <label>Date Closed</label>
+          <div class="range-pair">
+            <input type="date" id="filterClosedFrom" aria-label="Closed from date">
+            <input type="date" id="filterClosedTo" aria-label="Closed to date">
           </div>
         </div>
 
@@ -1016,19 +1040,27 @@
           </div>
         </div>
 
+        <div class="field">
+          <label for="fieldStatus">Status</label>
+          <select id="fieldStatus">
+            <option value="Want">Want</option>
+            <option value="Ordered">Ordered</option>
+            <option value="Shipped">Shipped</option>
+            <option value="Ready for Pickup">Ready for Pickup</option>
+            <option value="Delivered">Delivered</option>
+            <option value="Bought">Bought</option>
+            <option value="Archived">Archived</option>
+          </select>
+        </div>
+
         <div class="field-grid">
-          <div class="field">
-            <label for="fieldStatus">Status</label>
-            <select id="fieldStatus">
-              <option value="Want">Want</option>
-              <option value="Ordered">Ordered</option>
-              <option value="Bought">Bought</option>
-              <option value="Archived">Archived</option>
-            </select>
-          </div>
           <div class="field">
             <label for="fieldBoughtDate">Date Bought</label>
             <input type="date" id="fieldBoughtDate">
+          </div>
+          <div class="field">
+            <label for="fieldClosedDate">Date Closed</label>
+            <input type="date" id="fieldClosedDate">
           </div>
         </div>
 
@@ -1059,10 +1091,19 @@
     (function () {
       'use strict';
 
-      var STATUS_FILTERS = ['Active', 'Want', 'Ordered', 'Bought', 'Archived', 'All'];
+      var ACTIVE_STATUSES = ['Want', 'Ordered', 'Shipped', 'Ready for Pickup', 'Delivered'];
+      var STATUS_FILTERS = ['Active'].concat(ACTIVE_STATUSES, ['Bought', 'Archived', 'All']);
       var DEFAULT_OCCASIONS = ['Everyday', 'Birthday', 'Christmas', 'Anniversary'];
       var PRIORITY_RANK = { High: 0, Medium: 1, Low: 2 };
-      var STATUS_RANK = { Want: 0, Ordered: 1, Bought: 2, Archived: 3 };
+      var STATUS_RANK = {
+        Want: 0,
+        Ordered: 1,
+        Shipped: 2,
+        'Ready for Pickup': 3,
+        Delivered: 4,
+        Bought: 5,
+        Archived: 6,
+      };
       var SORT_DEFAULT_ORDER = {
         priority: 'asc',
         shop: 'asc',
@@ -1070,6 +1111,7 @@
         price: 'asc',
         added: 'desc',
         bought: 'desc',
+        closed: 'desc',
       };
       var STORAGE_KEYS = {
         recipients: 'shoppingAtlas.recipients',
@@ -1097,6 +1139,8 @@
         filterAddedTo: '',
         filterBoughtFrom: '',
         filterBoughtTo: '',
+        filterClosedFrom: '',
+        filterClosedTo: '',
         filtersOpen: false,
         sortBy: 'priority',
         sortOrder: 'asc',
@@ -1129,6 +1173,8 @@
         filterAddedTo: document.getElementById('filterAddedTo'),
         filterBoughtFrom: document.getElementById('filterBoughtFrom'),
         filterBoughtTo: document.getElementById('filterBoughtTo'),
+        filterClosedFrom: document.getElementById('filterClosedFrom'),
+        filterClosedTo: document.getElementById('filterClosedTo'),
         clearFiltersBtn: document.getElementById('clearFiltersBtn'),
         activeFilterChips: document.getElementById('activeFilterChips'),
         itemList: document.getElementById('itemList'),
@@ -1147,6 +1193,7 @@
         fieldPriority: document.getElementById('fieldPriority'),
         fieldStatus: document.getElementById('fieldStatus'),
         fieldBoughtDate: document.getElementById('fieldBoughtDate'),
+        fieldClosedDate: document.getElementById('fieldClosedDate'),
         fieldUrl: document.getElementById('fieldUrl'),
         fieldNotes: document.getElementById('fieldNotes'),
         forOptions: document.getElementById('forOptions'),
@@ -1233,6 +1280,14 @@
 
       function cloneItem(it) {
         return Object.assign({}, it);
+      }
+
+      function isClosedStatus(status) {
+        return status === 'Bought' || status === 'Archived';
+      }
+
+      function statusSlug(status) {
+        return String(status || 'want').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
       }
 
       function showToast(message, isError) {
@@ -1340,6 +1395,12 @@
         if (state.filterBoughtTo !== '') {
           active.push({ key: 'filterBoughtTo', label: 'Bought ≤ ' + state.filterBoughtTo, reset: '' });
         }
+        if (state.filterClosedFrom !== '') {
+          active.push({ key: 'filterClosedFrom', label: 'Closed ≥ ' + state.filterClosedFrom, reset: '' });
+        }
+        if (state.filterClosedTo !== '') {
+          active.push({ key: 'filterClosedTo', label: 'Closed ≤ ' + state.filterClosedTo, reset: '' });
+        }
         return active;
       }
 
@@ -1364,7 +1425,7 @@
             }
           }
           if (state.filterStatus === 'Active') {
-            if (it.status !== 'Want' && it.status !== 'Ordered') return false;
+            if (ACTIVE_STATUSES.indexOf(it.status) === -1) return false;
           } else if (state.filterStatus !== 'All') {
             if (it.status !== state.filterStatus) return false;
           }
@@ -1392,6 +1453,10 @@
           if (state.filterBoughtFrom && (!bought || bought < state.filterBoughtFrom)) return false;
           if (state.filterBoughtTo && (!bought || bought > state.filterBoughtTo)) return false;
 
+          var closed = String(it.closedDate || '').trim();
+          if (state.filterClosedFrom && (!closed || closed < state.filterClosedFrom)) return false;
+          if (state.filterClosedTo && (!closed || closed > state.filterClosedTo)) return false;
+
           if (needle) {
             var haystack = [
               it.id,
@@ -1406,6 +1471,7 @@
               it.url,
               it.addedDate,
               it.boughtDate,
+              it.closedDate,
             ].join(' ').toLowerCase();
             if (haystack.indexOf(needle) === -1) return false;
           }
@@ -1427,6 +1493,8 @@
             cmp = compareNullableStrings(a.addedDate, b.addedDate, dir);
           } else if (state.sortBy === 'bought') {
             cmp = compareNullableStrings(a.boughtDate, b.boughtDate, dir);
+          } else if (state.sortBy === 'closed') {
+            cmp = compareNullableStrings(a.closedDate, b.closedDate, dir);
           } else {
             var pA = PRIORITY_RANK.hasOwnProperty(a.priority) ? PRIORITY_RANK[a.priority] : 9;
             var pB = PRIORITY_RANK.hasOwnProperty(b.priority) ? PRIORITY_RANK[b.priority] : 9;
@@ -1516,6 +1584,8 @@
         els.filterAddedTo.value = state.filterAddedTo;
         els.filterBoughtFrom.value = state.filterBoughtFrom;
         els.filterBoughtTo.value = state.filterBoughtTo;
+        els.filterClosedFrom.value = state.filterClosedFrom;
+        els.filterClosedTo.value = state.filterClosedTo;
 
         els.activeFilterChips.innerHTML = activeFilters
           .map(function (f) {
@@ -1613,9 +1683,8 @@
         els.itemList.innerHTML = filtered
           .map(function (it) {
             var isPending = Boolean(state.pendingTokens[it.id]);
-            var statusLower = String(it.status || 'want').toLowerCase();
             var prioClass = 'badge-priority-' + String(it.priority || 'medium').toLowerCase();
-            var statusBadgeClass = 'badge-status-' + statusLower;
+            var statusBadgeClass = 'badge-status-' + statusSlug(it.status);
             var safeUrl = sanitizeUrl(it.url);
 
             var cardClasses = 'card';
@@ -1626,6 +1695,7 @@
             var metaParts = [];
             if (it.addedDate) metaParts.push('Added ' + it.addedDate);
             if (it.boughtDate) metaParts.push('Bought ' + it.boughtDate);
+            if (it.closedDate) metaParts.push('Closed ' + it.closedDate);
             if (isPending) metaParts.push('Syncing…');
 
             var actionsHtml = '';
@@ -1726,17 +1796,25 @@
         if (idx === -1) return;
         var prevItem = cloneItem(state.items[idx]);
         var token = nextToken();
+        var today = todayLocalIso();
         var nextBoughtDate = prevItem.boughtDate || '';
+        var nextClosedDate = prevItem.closedDate || '';
         if (newStatus === 'Bought' && !nextBoughtDate) {
-          nextBoughtDate = todayLocalIso();
-        } else if (newStatus === 'Want' || newStatus === 'Ordered') {
+          nextBoughtDate = today;
+        } else if (!isClosedStatus(newStatus)) {
           nextBoughtDate = '';
+        }
+        if (isClosedStatus(newStatus) && !nextClosedDate) {
+          nextClosedDate = today;
+        } else if (!isClosedStatus(newStatus)) {
+          nextClosedDate = '';
         }
 
         state.pendingTokens[id] = token;
         state.items[idx] = Object.assign({}, prevItem, {
           status: newStatus,
           boughtDate: nextBoughtDate,
+          closedDate: nextClosedDate,
         });
         renderList();
 
@@ -1781,6 +1859,7 @@
           els.fieldPriority.value = item.priority || 'Medium';
           els.fieldStatus.value = item.status || 'Want';
           els.fieldBoughtDate.value = item.boughtDate || '';
+          els.fieldClosedDate.value = item.closedDate || '';
           els.fieldUrl.value = item.url || '';
           els.fieldNotes.value = item.notes || '';
           els.archiveBtn.style.display = 'inline-flex';
@@ -1799,6 +1878,7 @@
           els.fieldPriority.value = 'Medium';
           els.fieldStatus.value = 'Want';
           els.fieldBoughtDate.value = '';
+          els.fieldClosedDate.value = '';
           els.fieldUrl.value = '';
           els.fieldNotes.value = '';
           els.archiveBtn.style.display = 'none';
@@ -1846,11 +1926,18 @@
         var forVal = els.fieldFor.value.trim() || 'Me';
         var shopVal = els.fieldShop.value.trim();
         var statusVal = els.fieldStatus.value;
+        var today = todayLocalIso();
         var boughtDateVal = els.fieldBoughtDate.value.trim();
+        var closedDateVal = els.fieldClosedDate.value.trim();
         if (statusVal === 'Bought' && !boughtDateVal) {
-          boughtDateVal = todayLocalIso();
-        } else if ((statusVal === 'Want' || statusVal === 'Ordered') && !els.fieldBoughtDate.value.trim()) {
+          boughtDateVal = today;
+        } else if (!isClosedStatus(statusVal) && !boughtDateVal) {
           boughtDateVal = '';
+        }
+        if (isClosedStatus(statusVal) && !closedDateVal) {
+          closedDateVal = today;
+        } else if (!isClosedStatus(statusVal) && !closedDateVal) {
+          closedDateVal = '';
         }
 
         rememberValue('savedRecipients', STORAGE_KEYS.recipients, forVal);
@@ -1866,6 +1953,7 @@
           priority: els.fieldPriority.value,
           status: statusVal,
           boughtDate: boughtDateVal,
+          closedDate: closedDateVal,
           url: rawUrl,
           notes: els.fieldNotes.value.trim(),
         };
@@ -1940,11 +2028,11 @@
         }
       }
 
-      function onBoughtDateFilterInput(stateKey, value) {
+      function onClosedOrBoughtFilterInput(stateKey, value, label) {
         state[stateKey] = value;
         if (value && state.filterStatus === 'Active') {
           state.filterStatus = 'All';
-          showToast('Switched status to All for Date Bought filter');
+          showToast('Switched status to All for ' + label + ' filter');
         }
         renderList();
       }
@@ -2031,11 +2119,19 @@
       });
 
       els.filterBoughtFrom.addEventListener('input', function () {
-        onBoughtDateFilterInput('filterBoughtFrom', els.filterBoughtFrom.value);
+        onClosedOrBoughtFilterInput('filterBoughtFrom', els.filterBoughtFrom.value, 'Date Bought');
       });
 
       els.filterBoughtTo.addEventListener('input', function () {
-        onBoughtDateFilterInput('filterBoughtTo', els.filterBoughtTo.value);
+        onClosedOrBoughtFilterInput('filterBoughtTo', els.filterBoughtTo.value, 'Date Bought');
+      });
+
+      els.filterClosedFrom.addEventListener('input', function () {
+        onClosedOrBoughtFilterInput('filterClosedFrom', els.filterClosedFrom.value, 'Date Closed');
+      });
+
+      els.filterClosedTo.addEventListener('input', function () {
+        onClosedOrBoughtFilterInput('filterClosedTo', els.filterClosedTo.value, 'Date Closed');
       });
 
       els.clearFiltersBtn.addEventListener('click', function () {
@@ -2047,6 +2143,8 @@
         state.filterAddedTo = '';
         state.filterBoughtFrom = '';
         state.filterBoughtTo = '';
+        state.filterClosedFrom = '';
+        state.filterClosedTo = '';
         renderList();
       });
 
@@ -2082,10 +2180,15 @@
 
       els.fieldStatus.addEventListener('change', function () {
         var st = els.fieldStatus.value;
-        if (st === 'Bought' && !els.fieldBoughtDate.value) {
-          els.fieldBoughtDate.value = todayLocalIso();
-        } else if (st === 'Want' || st === 'Ordered') {
+        var today = todayLocalIso();
+        if (st === 'Bought') {
+          if (!els.fieldBoughtDate.value) els.fieldBoughtDate.value = today;
+          if (!els.fieldClosedDate.value) els.fieldClosedDate.value = today;
+        } else if (st === 'Archived') {
+          if (!els.fieldClosedDate.value) els.fieldClosedDate.value = today;
+        } else {
           els.fieldBoughtDate.value = '';
+          els.fieldClosedDate.value = '';
         }
       });
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * Zero-dependency Shopping Atlas helper wrapping the authenticated `gsheets` CLI.
- * Enforces the 13-column A:M schema, enum/price/URL/date validation,
- * Europe/Copenhagen IDs/dates, auto-BoughtDate lifecycle, full sort/filter,
+ * Enforces the 14-column A:N schema, enum/price/URL/date validation,
+ * Europe/Copenhagen IDs/dates, auto-BoughtDate/ClosedDate lifecycle, full sort/filter,
  * and RAW batch writes (no service-account key or npm dependencies needed).
  */
 import { execFileSync } from 'node:child_process';
@@ -29,12 +29,14 @@ export const HEADERS = [
   'AddedDate',
   'Shop',
   'BoughtDate',
+  'ClosedDate',
 ];
 
 export const CATEGORIES = ['Tech', 'Games', 'Books', 'Home', 'Clothing', 'Other'];
 export const PRIORITIES = ['High', 'Medium', 'Low'];
-export const STATUSES = ['Want', 'Ordered', 'Bought', 'Archived'];
-export const SORT_FIELDS = ['priority', 'shop', 'category', 'price', 'added', 'bought'];
+export const ACTIVE_STATUSES = ['Want', 'Ordered', 'Shipped', 'Ready for Pickup', 'Delivered'];
+export const STATUSES = [...ACTIVE_STATUSES, 'Bought', 'Archived'];
+export const SORT_FIELDS = ['priority', 'shop', 'category', 'price', 'added', 'bought', 'closed'];
 const SORT_DEFAULT_ORDER = {
   priority: 'asc',
   shop: 'asc',
@@ -42,9 +44,18 @@ const SORT_DEFAULT_ORDER = {
   price: 'asc',
   added: 'desc',
   bought: 'desc',
+  closed: 'desc',
 };
 const PRIORITY_RANK = { High: 0, Medium: 1, Low: 2 };
-const STATUS_RANK = { Want: 0, Ordered: 1, Bought: 2, Archived: 3 };
+const STATUS_RANK = {
+  Want: 0,
+  Ordered: 1,
+  Shipped: 2,
+  'Ready for Pickup': 3,
+  Delivered: 4,
+  Bought: 5,
+  Archived: 6,
+};
 
 const BOOLEAN_FLAGS = new Set(['hard', 'json', 'table', 'help']);
 const VALUE_FLAGS = new Set([
@@ -62,6 +73,7 @@ const VALUE_FLAGS = new Set([
   'notes',
   'shop',
   'bought-date',
+  'closed-date',
   'search',
   'min-price',
   'max-price',
@@ -69,6 +81,8 @@ const VALUE_FLAGS = new Set([
   'added-to',
   'bought-from',
   'bought-to',
+  'closed-from',
+  'closed-to',
   'sort',
   'order',
 ]);
@@ -84,6 +98,7 @@ const UPDATE_FIELDS = [
   'notes',
   'shop',
   'bought-date',
+  'closed-date',
 ];
 
 class CliError extends Error {
@@ -91,6 +106,10 @@ class CliError extends Error {
     super(message);
     this.name = 'CliError';
   }
+}
+
+function isClosedStatus(status) {
+  return status === 'Bought' || status === 'Archived';
 }
 
 export function normalizeEnum(value, allowed, fieldName) {
@@ -239,6 +258,7 @@ export function rowToItem(row = []) {
     addedDate: String(row[10] ?? '').trim(),
     shop: String(row[11] ?? '').trim(),
     boughtDate: String(row[12] ?? '').trim(),
+    closedDate: String(row[13] ?? '').trim(),
   };
 }
 
@@ -257,6 +277,7 @@ export function itemToRow(item) {
     item.addedDate,
     item.shop || '',
     item.boughtDate || '',
+    item.closedDate || '',
   ];
 }
 
@@ -278,7 +299,7 @@ function readRows(spreadsheetId, sheetName) {
     'readonly',
     'read',
     spreadsheetId,
-    sheetRange(sheetName, 'A1:M'),
+    sheetRange(sheetName, 'A1:N'),
     '--value-render-option',
     'UNFORMATTED_VALUE',
     '--json',
@@ -408,7 +429,7 @@ function cmdList(spreadsheetId, sheetName, opts) {
   if (opts.status !== undefined) {
     const rawStatus = String(opts.status).trim().toLowerCase();
     if (rawStatus === 'active') {
-      items = items.filter((it) => it.status === 'Want' || it.status === 'Ordered');
+      items = items.filter((it) => ACTIVE_STATUSES.includes(it.status));
     } else if (rawStatus !== 'all') {
       const canonical = normalizeEnum(rawStatus, STATUSES, 'status');
       items = items.filter((it) => it.status === canonical);
@@ -450,6 +471,14 @@ function cmdList(spreadsheetId, sheetName, opts) {
     const to = validateDate(opts['bought-to'], 'bought-to');
     if (to) items = items.filter((it) => it.boughtDate && it.boughtDate <= to);
   }
+  if (opts['closed-from'] !== undefined) {
+    const from = validateDate(opts['closed-from'], 'closed-from');
+    if (from) items = items.filter((it) => it.closedDate && it.closedDate >= from);
+  }
+  if (opts['closed-to'] !== undefined) {
+    const to = validateDate(opts['closed-to'], 'closed-to');
+    if (to) items = items.filter((it) => it.closedDate && it.closedDate <= to);
+  }
   if (opts.search !== undefined && String(opts.search).trim() !== '') {
     const needle = String(opts.search).trim().toLowerCase();
     items = items.filter((it) =>
@@ -466,6 +495,7 @@ function cmdList(spreadsheetId, sheetName, opts) {
         it.notes,
         it.addedDate,
         it.boughtDate,
+        it.closedDate,
       ]
         .join(' ')
         .toLowerCase()
@@ -493,6 +523,8 @@ function cmdList(spreadsheetId, sheetName, opts) {
       cmp = compareNullableStrings(a.addedDate, b.addedDate, dir);
     } else if (sortField === 'bought') {
       cmp = compareNullableStrings(a.boughtDate, b.boughtDate, dir);
+    } else if (sortField === 'closed') {
+      cmp = compareNullableStrings(a.closedDate, b.closedDate, dir);
     } else {
       const pA = PRIORITY_RANK[a.priority] ?? 9;
       const pB = PRIORITY_RANK[b.priority] ?? 9;
@@ -536,6 +568,7 @@ function cmdAdd(spreadsheetId, sheetName, opts, now = new Date()) {
   const notesVal = opts.notes !== undefined ? String(opts.notes).trim() : '';
   const shopVal = opts.shop !== undefined ? String(opts.shop).trim() : '';
   let boughtDateVal = validateDate(opts['bought-date'], 'bought-date');
+  let closedDateVal = validateDate(opts['closed-date'], 'closed-date');
 
   const rows = readRows(spreadsheetId, sheetName);
   if (rows.length > 0 && !isRowEmpty(rows[0])) {
@@ -552,6 +585,9 @@ function cmdAdd(spreadsheetId, sheetName, opts, now = new Date()) {
   if (statusVal === 'Bought' && !boughtDateVal) {
     boughtDateVal = today;
   }
+  if (isClosedStatus(statusVal) && !closedDateVal) {
+    closedDateVal = today;
+  }
 
   const newItem = {
     id: generateUniqueId(existingIds, now),
@@ -567,12 +603,13 @@ function cmdAdd(spreadsheetId, sheetName, opts, now = new Date()) {
     addedDate: today,
     shop: shopVal,
     boughtDate: boughtDateVal,
+    closedDate: closedDateVal,
   };
 
   runBatchRaw(spreadsheetId, [
     {
       op: 'append',
-      range: sheetRange(sheetName, 'A:M'),
+      range: sheetRange(sheetName, 'A:N'),
       value_input: 'RAW',
       data: [itemToRow(newItem)],
     },
@@ -606,6 +643,7 @@ function cmdUpdate(spreadsheetId, sheetName, opts, now = new Date()) {
   const updated = { ...rowToItem(rows[rowIndex]) };
   const hasStatus = Object.prototype.hasOwnProperty.call(opts, 'status');
   const hasBoughtDate = Object.prototype.hasOwnProperty.call(opts, 'bought-date');
+  const hasClosedDate = Object.prototype.hasOwnProperty.call(opts, 'closed-date');
 
   if (Object.prototype.hasOwnProperty.call(opts, 'item')) {
     const val = String(opts.item ?? '').trim();
@@ -644,22 +682,34 @@ function cmdUpdate(spreadsheetId, sheetName, opts, now = new Date()) {
     updated.shop = String(opts.shop ?? '').trim();
   }
 
+  const today = formatDateCopenhagen(now);
+
   if (hasBoughtDate) {
     updated.boughtDate = validateDate(opts['bought-date'], 'bought-date');
   } else if (hasStatus) {
     if (updated.status === 'Bought' && !updated.boughtDate) {
-      updated.boughtDate = formatDateCopenhagen(now);
-    } else if (updated.status === 'Want' || updated.status === 'Ordered') {
+      updated.boughtDate = today;
+    } else if (!isClosedStatus(updated.status)) {
       updated.boughtDate = '';
     }
     // If status === 'Archived', preserve existing boughtDate.
+  }
+
+  if (hasClosedDate) {
+    updated.closedDate = validateDate(opts['closed-date'], 'closed-date');
+  } else if (hasStatus) {
+    if (isClosedStatus(updated.status) && !updated.closedDate) {
+      updated.closedDate = today;
+    } else if (!isClosedStatus(updated.status)) {
+      updated.closedDate = '';
+    }
   }
 
   const rowNum = rowIndex + 1;
   runBatchRaw(spreadsheetId, [
     {
       op: 'write',
-      range: sheetRange(sheetName, `A${rowNum}:M${rowNum}`),
+      range: sheetRange(sheetName, `A${rowNum}:N${rowNum}`),
       value_input: 'RAW',
       data: [itemToRow(updated)],
     },
@@ -668,7 +718,7 @@ function cmdUpdate(spreadsheetId, sheetName, opts, now = new Date()) {
   return updated;
 }
 
-function cmdDelete(spreadsheetId, sheetName, opts) {
+function cmdDelete(spreadsheetId, sheetName, opts, now = new Date()) {
   const targetId = String(opts.id ?? '').trim();
   if (!targetId) throw new CliError('Missing required flag --id "<ID>".');
 
@@ -684,15 +734,25 @@ function cmdDelete(spreadsheetId, sheetName, opts) {
   const rowNum = rowIndex + 1;
   if (!opts.hard) {
     const existing = rowToItem(rows[rowIndex]);
-    runBatchRaw(spreadsheetId, [
+    const closedDate = existing.closedDate || formatDateCopenhagen(now);
+    const ops = [
       {
         op: 'write',
         range: sheetRange(sheetName, `H${rowNum}`),
         value_input: 'RAW',
         data: [['Archived']],
       },
-    ]);
-    return { ...existing, status: 'Archived' };
+    ];
+    if (!existing.closedDate) {
+      ops.push({
+        op: 'write',
+        range: sheetRange(sheetName, `N${rowNum}`),
+        value_input: 'RAW',
+        data: [[closedDate]],
+      });
+    }
+    runBatchRaw(spreadsheetId, ops);
+    return { ...existing, status: 'Archived', closedDate };
   }
 
   runGsheets([
@@ -714,10 +774,10 @@ export function formatTable(items) {
   if (!items || items.length === 0) return 'No matching items.';
   const cols = [
     { key: 'id', label: 'ID', max: 19 },
-    { key: 'item', label: 'Item', max: 28 },
+    { key: 'item', label: 'Item', max: 26 },
     { key: 'for', label: 'For', max: 10 },
-    { key: 'shop', label: 'Shop', max: 14 },
-    { key: 'category', label: 'Category', max: 10 },
+    { key: 'shop', label: 'Shop', max: 12 },
+    { key: 'category', label: 'Category', max: 9 },
     {
       key: 'price',
       label: 'Price',
@@ -725,9 +785,10 @@ export function formatTable(items) {
       format: (v) => `${Number(v || 0).toLocaleString('da-DK')} kr.`,
     },
     { key: 'priority', label: 'Priority', max: 8 },
-    { key: 'status', label: 'Status', max: 9 },
+    { key: 'status', label: 'Status', max: 16 },
     { key: 'addedDate', label: 'Added', max: 10 },
     { key: 'boughtDate', label: 'Bought', max: 10 },
+    { key: 'closedDate', label: 'Closed', max: 10 },
   ];
   const rows = items.map((it) =>
     cols.map((c) => truncate(c.format ? c.format(it[c.key]) : it[c.key], c.max))
@@ -741,29 +802,35 @@ export function formatTable(items) {
 }
 
 function printUsage() {
-  console.log(`Usage: node scripts/buylist.mjs <command> [options]
+  console.log(`Usage: node buylist.mjs <command> [options]
 
 Commands:
   list [--for <name>] [--shop <shop|__none__>] [--status <status>] [--category <cat>]
        [--priority <prio>] [--occasion <occ>] [--min-price <n>] [--max-price <n>]
        [--added-from <YYYY-MM-DD>] [--added-to <YYYY-MM-DD>]
        [--bought-from <YYYY-MM-DD>] [--bought-to <YYYY-MM-DD>]
+       [--closed-from <YYYY-MM-DD>] [--closed-to <YYYY-MM-DD>]
        [--search <text>] [--sort <${SORT_FIELDS.join('|')}>] [--order <asc|desc>]
        [--json | --table]
 
   add --item "<name>" [--for "Me"] [--shop ""] [--occasion "Everyday"] [--category "Other"]
-      [--price 0] [--priority "Medium"] [--status "Want"] [--bought-date <YYYY-MM-DD>]
+      [--price 0] [--priority "Medium"] [--status "Want"]
+      [--bought-date <YYYY-MM-DD>] [--closed-date <YYYY-MM-DD>]
       [--url ""] [--notes ""]
 
   update --id "<ID>" [--item ...] [--for ...] [--shop ...] [--occasion ...] [--category ...]
-         [--price ...] [--priority ...] [--status ...] [--bought-date <YYYY-MM-DD>]
+         [--price ...] [--priority ...] [--status ...]
+         [--bought-date <YYYY-MM-DD>] [--closed-date <YYYY-MM-DD>]
          [--url ...] [--notes ...]
 
   delete --id "<ID>" [--hard]
-      Archive (Status=Archived, preserves BoughtDate) by default. Pass --hard to remove the row.
+      Archive (Status=Archived, stamps ClosedDate if blank, preserves BoughtDate).
+      Pass --hard to remove the row.
+
+Statuses: ${STATUSES.join(', ')} (or Active / All in list)
 
 Global options:
-  --sheet-id <id>     Spreadsheet ID (or set BUYLIST_SPREADSHEET_ID env var)
+  --sheet-id <id>     Override spreadsheet ID (default: ${DEFAULT_SPREADSHEET_ID})
   --sheet-name <name> Override tab name (default: ${DEFAULT_SHEET_NAME})`);
 }
 

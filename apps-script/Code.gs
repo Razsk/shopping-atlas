@@ -20,10 +20,19 @@ var HEADERS = [
   'AddedDate',
   'Shop',
   'BoughtDate',
+  'ClosedDate',
 ];
 var CATEGORIES = ['Tech', 'Games', 'Books', 'Home', 'Clothing', 'Other'];
 var PRIORITIES = ['High', 'Medium', 'Low'];
-var STATUSES = ['Want', 'Ordered', 'Bought', 'Archived'];
+var STATUSES = [
+  'Want',
+  'Ordered',
+  'Shipped',
+  'Ready for Pickup',
+  'Delivered',
+  'Bought',
+  'Archived',
+];
 var LOCK_TIMEOUT_MS = 15000;
 
 function doGet() {
@@ -34,6 +43,10 @@ function doGet() {
       'width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover'
     )
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
+}
+
+function isClosedStatus_(status) {
+  return status === 'Bought' || status === 'Archived';
 }
 
 function getSheet_() {
@@ -47,7 +60,7 @@ function getSheet_() {
     sheet.setFrozenRows(1);
     return sheet;
   }
-  // Automatically append missing trailing headers (e.g. migrating 11-column sheets to A:M).
+  // Automatically append missing trailing headers (e.g. migrating 11- or 13-column sheets to A:N).
   var existingHeader = sheet.getRange(1, 1, 1, HEADERS.length).getValues()[0];
   var needsUpdate = false;
   for (var i = 11; i < HEADERS.length; i++) {
@@ -153,6 +166,7 @@ function rowToItem_(row) {
     addedDate: formatCellString_(row[10]),
     shop: formatCellString_(row[11]),
     boughtDate: formatCellString_(row[12]),
+    closedDate: formatCellString_(row[13]),
   };
 }
 
@@ -171,14 +185,15 @@ function itemToRow_(item) {
     item.addedDate,
     item.shop || '',
     item.boughtDate || '',
+    item.closedDate || '',
   ];
 }
 
 function applySafeRowFormats_(sheet, rowNum) {
-  // Force text format '@' on string columns (A:E and G:M) to prevent formula evaluation and date reformatting.
+  // Force text format '@' on string columns (A:E and G:N) to prevent formula evaluation and date reformatting.
   sheet.getRange(rowNum, 1, 1, 5).setNumberFormat('@');
   sheet.getRange(rowNum, 6, 1, 1).setNumberFormat('0.##');
-  sheet.getRange(rowNum, 7, 1, 7).setNumberFormat('@');
+  sheet.getRange(rowNum, 7, 1, 8).setNumberFormat('@');
 }
 
 function generateUniqueId_(existingIds, baseDate) {
@@ -249,6 +264,7 @@ function addItem(input) {
       ? String(input.shop).trim()
       : '';
     var boughtDateVal = validateDate_(input.boughtDate, 'BoughtDate');
+    var closedDateVal = validateDate_(input.closedDate, 'ClosedDate');
 
     var sheet = getSheet_();
     var values = sheet.getDataRange().getValues();
@@ -262,6 +278,9 @@ function addItem(input) {
     var today = todayCopenhagen_(now);
     if (statusVal === 'Bought' && boughtDateVal === '') {
       boughtDateVal = today;
+    }
+    if (isClosedStatus_(statusVal) && closedDateVal === '') {
+      closedDateVal = today;
     }
 
     var newItem = {
@@ -278,6 +297,7 @@ function addItem(input) {
       addedDate: today,
       shop: shopVal,
       boughtDate: boughtDateVal,
+      closedDate: closedDateVal,
     };
 
     var nextRow = sheet.getLastRow() + 1;
@@ -318,6 +338,7 @@ function updateItem(id, patch) {
     var updated = rowToItem_(values[rowIndex]);
     var hasStatus = Object.prototype.hasOwnProperty.call(patch, 'status');
     var hasBoughtDate = Object.prototype.hasOwnProperty.call(patch, 'boughtDate');
+    var hasClosedDate = Object.prototype.hasOwnProperty.call(patch, 'closedDate');
 
     if (Object.prototype.hasOwnProperty.call(patch, 'item')) {
       var itemName = String(patch.item === undefined || patch.item === null ? '' : patch.item).trim();
@@ -356,15 +377,27 @@ function updateItem(id, patch) {
       updated.shop = String(patch.shop === undefined || patch.shop === null ? '' : patch.shop).trim();
     }
 
+    var today = todayCopenhagen_(new Date());
+
     if (hasBoughtDate) {
       updated.boughtDate = validateDate_(patch.boughtDate, 'BoughtDate');
     } else if (hasStatus) {
       if (updated.status === 'Bought' && !updated.boughtDate) {
-        updated.boughtDate = todayCopenhagen_(new Date());
-      } else if (updated.status === 'Want' || updated.status === 'Ordered') {
+        updated.boughtDate = today;
+      } else if (!isClosedStatus_(updated.status)) {
         updated.boughtDate = '';
       }
       // If status === 'Archived', preserve any existing boughtDate.
+    }
+
+    if (hasClosedDate) {
+      updated.closedDate = validateDate_(patch.closedDate, 'ClosedDate');
+    } else if (hasStatus) {
+      if (isClosedStatus_(updated.status) && !updated.closedDate) {
+        updated.closedDate = today;
+      } else if (!isClosedStatus_(updated.status)) {
+        updated.closedDate = '';
+      }
     }
 
     var rowNum = rowIndex + 1;

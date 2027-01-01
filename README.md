@@ -1,12 +1,12 @@
 # Shopping Atlas
 
-A strictly private personal shopping & gift tracker backed by a **single Google Sheet** (`Items` tab, `A:M`), a **mobile-first Google Apps Script Web App** (`Only myself` access, no public webhook), and an optional zero-dependency CLI helper (`scripts/buylist.mjs`) for AI/terminal workflows.
+A strictly private personal shopping & gift tracker backed by a **single Google Sheet** (`Items` tab, `A:N`), a **mobile-first Google Apps Script Web App** (`Only myself` access, no public webhook), and an optional zero-dependency CLI helper (`scripts/buylist.mjs`) for AI/terminal workflows.
 
 ## Architecture
 
 ```text
                     ┌────────────────────────────────────────┐
-                    │   Google Sheet ("Items" tab, A:M)      │
+                    │   Google Sheet ("Items" tab, A:N)      │
                     │   Single source of truth (private)     │
                     └──────▲──────────────────────────▲──────┘
                            │                          │
@@ -31,14 +31,16 @@ A strictly private personal shopping & gift tracker backed by a **single Google 
 ```
 
 ## Key Features
-- **Sort & Filter Everything:** Sort ascending or descending (blanks always last) and filter by **Shop**, **Category**, **Price (DKK range)**, **Date Added (range)**, and **Date Bought (range)**—plus live search, **Recipient (`For`)** pills, and **Status** pills (`Active` default, `Want`, `Ordered`, `Bought`, `Archived`, `All`).
-- **1-Tap Bought & Archive:** Every card has direct **`✓ Bought`** (auto-stamps `BoughtDate` in `Europe/Copenhagen`), **`Archive`** (preserves `BoughtDate`), and **`Restore`** actions with optimistic UI and per-item rollback on error.
+- **Full Delivery Lifecycle:** Track items across `Want`, `Ordered`, `Shipped`, `Ready for Pickup`, `Delivered`, `Bought`, and `Archived`. The default `Active` view shows all open/in-transit items and hides closed (`Bought` / `Archived`) entries.
+- **Automatic `BoughtDate` & `ClosedDate`:** Marking an item **`Bought`** stamps both `BoughtDate` and `ClosedDate` (`Europe/Copenhagen`). Archiving an item stamps `ClosedDate` while preserving any existing `BoughtDate`. Moving an item back to an active status clears both dates unless explicitly specified.
+- **Sort & Filter Everything:** Sort ascending or descending (blanks always last) and filter by **Shop**, **Category**, **Price (DKK range)**, **Date Added**, **Date Bought**, and **Date Closed**—plus live search, **Recipient (`For`)** pills, and **Status** pills.
+- **1-Tap Bought, Archive & Restore:** Direct card action buttons with optimistic UI and per-item rollback on error.
 - **Reusable Recipients & Shops:** `Me` is the default main recipient; adding any new recipient or shop name saves it to quick-pick chips (merged from the sheet and `localStorage`) so you can reuse names in one tap.
 - **Private & Zero-Infra:** No servers, no cloud DB costs, no service-account keys. `apps-script/appsscript.json` restricts access to `"MYSELF"` (`"executeAs": "USER_DEPLOYING"`), and `Code.gs` intentionally exposes no `doPost()` endpoint.
 
 ## Sheet Schema (`Items` Tab, Row 1 Headers)
 
-Exact column order (`A` through `M`). Existing 11-column sheets (`A:K`) automatically receive the `Shop` (`L1`) and `BoughtDate` (`M1`) headers on first load.
+Exact column order (`A` through `N`). Existing 11- or 13-column sheets automatically receive the missing trailing headers (`Shop`, `BoughtDate`, `ClosedDate`) on first load.
 
 | Column | Field | Allowed Values / Format | Default |
 | :--- | :--- | :--- | :--- |
@@ -49,16 +51,17 @@ Exact column order (`A` through `M`). Existing 11-column sheets (`A:K`) automati
 | E | `Category` | `Tech`, `Games`, `Books`, `Home`, `Clothing`, `Other` | `Other` |
 | F | `Price` | Non-negative number in DKK | `0` |
 | G | `Priority` | `High`, `Medium`, `Low` | `Medium` |
-| H | `Status` | `Want`, `Ordered`, `Bought`, `Archived` | `Want` |
+| H | `Status` | `Want`, `Ordered`, `Shipped`, `Ready for Pickup`, `Delivered`, `Bought`, `Archived` | `Want` |
 | I | `URL` | Optional `http://` or `https://` link | `""` |
 | J | `Notes` | Size, color, or gift context | `""` |
 | K | `AddedDate` | `YYYY-MM-DD` (`Europe/Copenhagen`) | auto |
 | L | `Shop` | Optional store/merchant name | `""` |
 | M | `BoughtDate` | Optional `YYYY-MM-DD` (auto-stamped on `Bought`, preserved on `Archived`) | `""` |
+| N | `ClosedDate` | Optional `YYYY-MM-DD` (auto-stamped on `Bought` or `Archived`) | `""` |
 
 ## Quick Start
 
-1. **Create a private Google Sheet** with a tab named `Items` and Row 1 headers matching `A`–`M` above (freeze Row 1 and optionally add dropdown validations for `Category`, `Priority`, and `Status`).
+1. **Create a private Google Sheet** with a tab named `Items` and Row 1 headers matching `A`–`N` above (freeze Row 1 and optionally add dropdown validations for `Category`, `Priority`, and `Status`).
 2. **Deploy the Apps Script Web App (one-time setup):**
    - Open your Sheet → **Extensions → Apps Script**.
    - In **Project Settings**, enable **Show "appsscript.json" manifest file in editor**.
@@ -71,9 +74,9 @@ Exact column order (`A` through `M`). Existing 11-column sheets (`A:K`) automati
 3. **Optional — Use `scripts/buylist.mjs` with the `gsheets` CLI:**
    ```bash
    export BUYLIST_SPREADSHEET_ID="<YOUR_SPREADSHEET_ID>"
-   node scripts/buylist.mjs add --item "Sony WH-1000XM5" --shop "Elgiganten" --category "Tech" --price 2499 --priority "High"
-   node scripts/buylist.mjs list --shop "Elgiganten" --min-price 1000 --sort price --order desc
-   node scripts/buylist.mjs update --id "ITM-20270101-120000" --status Bought
+   node scripts/buylist.mjs add --item "Sony WH-1000XM5" --shop "Elgiganten" --category "Tech" --price 2499 --status "Shipped"
+   node scripts/buylist.mjs list --status "Ready for Pickup"
+   node scripts/buylist.mjs list --status All --closed-from 2027-01-01 --sort closed
    ```
    See [AGENTS.md](AGENTS.md) for the full command reference and schema rules.
 
@@ -99,7 +102,7 @@ If any of those secrets are not configured, the `deploy` job skips gracefully wh
 
 - Keep your Google Sheet private to your Google account.
 - Never commit `.clasp.json`, `.clasprc.json`, `.env`, service-account keys, or spreadsheet IDs.
-- All writes use literal/plain-text storage (`RAW` in `scripts/buylist.mjs`, `'@'` text format across `A:E` and `G:M` in `Code.gs`) to prevent formula injection and date reformatting.
+- All writes use literal/plain-text storage (`RAW` in `scripts/buylist.mjs`, `'@'` text format across `A:E` and `G:N` in `Code.gs`) to prevent formula injection and date reformatting.
 - All user-supplied values in `Index.html` are HTML-escaped and URLs are restricted to `http://` and `https://`.
 
 ## License
