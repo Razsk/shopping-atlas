@@ -230,6 +230,8 @@ node scripts/buylist.mjs --help
 - **Global flags & options:** `--sheet-id <id>`, `--sheet-name <name>` (default `Items`), `--sort <priority|shop|category|price|added|bought|closed|trustpilot>`, and `--order <asc|desc>`.
 - See [AGENTS.md](AGENTS.md) for the complete schema reference, safety rules, and direct `gsheets` CLI fallback recipes.
 
+> **Antigravity Skill Template:** This repository includes a sanitized, ready-to-use workspace skill at [`.agents/skills/shopping-atlas/SKILL.md`](.agents/skills/shopping-atlas/SKILL.md). Antigravity auto-discovers it when you open this repo—just export `BUYLIST_SPREADSHEET_ID`, or copy it into your personal Antigravity skills with your own Sheet ID (never commit your real Spreadsheet ID to a public fork).
+
 ## Optional: Local `clasp` & GitHub Actions CI/CD
 
 Copy `.clasp.example.json` to `.clasp.json` (gitignored) and set your Apps Script `scriptId` to push locally:

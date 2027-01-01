@@ -44,6 +44,15 @@ function checkAppsScriptAndTemplates() {
     /export const DEFAULT_SPREADSHEET_ID = '';/,
     'scripts/buylist.mjs must not hardcode a Spreadsheet ID'
   );
+
+  const skillPath = '.agents/skills/shopping-atlas/SKILL.md';
+  assert.ok(fs.existsSync(skillPath), `Missing skill template at ${skillPath}`);
+  const skillContent = fs.readFileSync(skillPath, 'utf8');
+  assert.match(
+    skillContent,
+    /^---\r?\n[\s\S]*?\bname:\s*shopping-atlas\b[\s\S]*?\r?\n---/,
+    `${skillPath} must begin with YAML frontmatter containing "name: shopping-atlas"`
+  );
 }
 
 function listTrackedFiles() {
