@@ -1,5 +1,5 @@
 /**
- * Private Buy List — Google Apps Script backend.
+ * Shopping Atlas — Private Google Apps Script backend.
  * Access: MYSELF (configured in appsscript.json).
  * Security: Intentionally NO doPost endpoint.
  */
@@ -18,6 +18,8 @@ var HEADERS = [
   'URL',
   'Notes',
   'AddedDate',
+  'Shop',
+  'BoughtDate',
 ];
 var CATEGORIES = ['Tech', 'Games', 'Books', 'Home', 'Clothing', 'Other'];
 var PRIORITIES = ['High', 'Medium', 'Low'];
@@ -26,7 +28,7 @@ var LOCK_TIMEOUT_MS = 15000;
 
 function doGet() {
   return HtmlService.createHtmlOutputFromFile('Index')
-    .setTitle('Buy List')
+    .setTitle('Shopping Atlas')
     .addMetaTag(
       'viewport',
       'width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover'
@@ -43,8 +45,25 @@ function getSheet_() {
   if (sheet.getLastRow() === 0) {
     sheet.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]);
     sheet.setFrozenRows(1);
+    return sheet;
+  }
+  // Automatically append missing trailing headers (e.g. migrating 11-column sheets to A:M).
+  var existingHeader = sheet.getRange(1, 1, 1, HEADERS.length).getValues()[0];
+  var needsUpdate = false;
+  for (var i = 11; i < HEADERS.length; i++) {
+    if (String(existingHeader[i] === undefined || existingHeader[i] === null ? '' : existingHeader[i]).trim() === '') {
+      existingHeader[i] = HEADERS[i];
+      needsUpdate = true;
+    }
+  }
+  if (needsUpdate) {
+    sheet.getRange(1, 12, 1, HEADERS.length - 11).setValues([existingHeader.slice(11)]);
   }
   return sheet;
+}
+
+function todayCopenhagen_(date) {
+  return Utilities.formatDate(date || new Date(), TIME_ZONE, 'yyyy-MM-dd');
 }
 
 function normalizeEnum_(value, allowed, fieldName) {
@@ -80,10 +99,35 @@ function validateUrl_(value) {
   return str;
 }
 
+function validateDate_(value, fieldName) {
+  if (value === undefined || value === null) return '';
+  if (value instanceof Date) {
+    return todayCopenhagen_(value);
+  }
+  var str = String(value).trim();
+  if (str === '') return '';
+  var match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str);
+  if (!match) {
+    throw new Error(fieldName + ' must use YYYY-MM-DD format.');
+  }
+  var year = Number(match[1]);
+  var month = Number(match[2]);
+  var day = Number(match[3]);
+  var check = new Date(Date.UTC(year, month - 1, day));
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day
+  ) {
+    throw new Error('Invalid calendar date for ' + fieldName + ': "' + str + '".');
+  }
+  return str;
+}
+
 function formatCellString_(val) {
   if (val === undefined || val === null) return '';
   if (val instanceof Date) {
-    return Utilities.formatDate(val, TIME_ZONE, 'yyyy-MM-dd');
+    return todayCopenhagen_(val);
   }
   return String(val).trim();
 }
@@ -107,6 +151,8 @@ function rowToItem_(row) {
     url: formatCellString_(row[8]),
     notes: formatCellString_(row[9]),
     addedDate: formatCellString_(row[10]),
+    shop: formatCellString_(row[11]),
+    boughtDate: formatCellString_(row[12]),
   };
 }
 
@@ -123,14 +169,16 @@ function itemToRow_(item) {
     item.url,
     item.notes,
     item.addedDate,
+    item.shop || '',
+    item.boughtDate || '',
   ];
 }
 
 function applySafeRowFormats_(sheet, rowNum) {
-  // Force text format '@' on string columns to prevent formula evaluation and date reformatting.
+  // Force text format '@' on string columns (A:E and G:M) to prevent formula evaluation and date reformatting.
   sheet.getRange(rowNum, 1, 1, 5).setNumberFormat('@');
   sheet.getRange(rowNum, 6, 1, 1).setNumberFormat('0.##');
-  sheet.getRange(rowNum, 7, 1, 5).setNumberFormat('@');
+  sheet.getRange(rowNum, 7, 1, 7).setNumberFormat('@');
 }
 
 function generateUniqueId_(existingIds, baseDate) {
@@ -197,6 +245,10 @@ function addItem(input) {
     var notesVal = input.notes !== undefined && input.notes !== null
       ? String(input.notes).trim()
       : '';
+    var shopVal = input.shop !== undefined && input.shop !== null
+      ? String(input.shop).trim()
+      : '';
+    var boughtDateVal = validateDate_(input.boughtDate, 'BoughtDate');
 
     var sheet = getSheet_();
     var values = sheet.getDataRange().getValues();
@@ -207,6 +259,11 @@ function addItem(input) {
     }
 
     var now = new Date();
+    var today = todayCopenhagen_(now);
+    if (statusVal === 'Bought' && boughtDateVal === '') {
+      boughtDateVal = today;
+    }
+
     var newItem = {
       id: generateUniqueId_(existingIds, now),
       item: itemName,
@@ -218,7 +275,9 @@ function addItem(input) {
       status: statusVal,
       url: urlVal,
       notes: notesVal,
-      addedDate: Utilities.formatDate(now, TIME_ZONE, 'yyyy-MM-dd'),
+      addedDate: today,
+      shop: shopVal,
+      boughtDate: boughtDateVal,
     };
 
     var nextRow = sheet.getLastRow() + 1;
@@ -257,6 +316,8 @@ function updateItem(id, patch) {
     }
 
     var updated = rowToItem_(values[rowIndex]);
+    var hasStatus = Object.prototype.hasOwnProperty.call(patch, 'status');
+    var hasBoughtDate = Object.prototype.hasOwnProperty.call(patch, 'boughtDate');
 
     if (Object.prototype.hasOwnProperty.call(patch, 'item')) {
       var itemName = String(patch.item === undefined || patch.item === null ? '' : patch.item).trim();
@@ -282,7 +343,7 @@ function updateItem(id, patch) {
     if (Object.prototype.hasOwnProperty.call(patch, 'priority')) {
       updated.priority = normalizeEnum_(patch.priority, PRIORITIES, 'priority');
     }
-    if (Object.prototype.hasOwnProperty.call(patch, 'status')) {
+    if (hasStatus) {
       updated.status = normalizeEnum_(patch.status, STATUSES, 'status');
     }
     if (Object.prototype.hasOwnProperty.call(patch, 'url')) {
@@ -290,6 +351,20 @@ function updateItem(id, patch) {
     }
     if (Object.prototype.hasOwnProperty.call(patch, 'notes')) {
       updated.notes = String(patch.notes === undefined || patch.notes === null ? '' : patch.notes).trim();
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, 'shop')) {
+      updated.shop = String(patch.shop === undefined || patch.shop === null ? '' : patch.shop).trim();
+    }
+
+    if (hasBoughtDate) {
+      updated.boughtDate = validateDate_(patch.boughtDate, 'BoughtDate');
+    } else if (hasStatus) {
+      if (updated.status === 'Bought' && !updated.boughtDate) {
+        updated.boughtDate = todayCopenhagen_(new Date());
+      } else if (updated.status === 'Want' || updated.status === 'Ordered') {
+        updated.boughtDate = '';
+      }
+      // If status === 'Archived', preserve any existing boughtDate.
     }
 
     var rowNum = rowIndex + 1;

@@ -1,6 +1,6 @@
 # Shopping Atlas — Agent Guide
 
-Private personal shopping & gift tracker backed by a single private Google Sheet (`Items` tab), a private Google Apps Script Web App (`apps-script/`), and an optional zero-dependency helper script (`scripts/buylist.mjs`) wrapping the `gsheets` CLI (no `service-account.json` or `node_modules/` required).
+Private personal shopping & gift tracker backed by a single private Google Sheet (`Items` tab, `A:M`), a private Google Apps Script Web App (`apps-script/`), and an optional zero-dependency helper script (`scripts/buylist.mjs`) wrapping the `gsheets` CLI (no `service-account.json` or `node_modules/` required).
 
 ## Sheet Configuration
 - **Spreadsheet ID:** `<YOUR_SPREADSHEET_ID>` (pass via `--sheet-id` or `BUYLIST_SPREADSHEET_ID`)
@@ -14,22 +14,24 @@ Private personal shopping & gift tracker backed by a single private Google Sheet
 - **No committed secrets:** `.clasp.json`, `.clasprc.json`, `.env`, service-account keys, and `node_modules/` are gitignored. Copy `.clasp.example.json` to `.clasp.json` locally and set your `scriptId`.
 
 ## Google Sheet Schema (`Items` Tab, Row 1 Headers)
-Exact column order (`A` through `K`):
-`ID | Item | For | Occasion | Category | Price | Priority | Status | URL | Notes | AddedDate`
+Exact column order (`A` through `M`):
+`ID | Item | For | Occasion | Category | Price | Priority | Status | URL | Notes | AddedDate | Shop | BoughtDate`
 
 | Column | Field | Allowed Values / Format | Default |
 | :--- | :--- | :--- | :--- |
 | A | `ID` | `ITM-YYYYMMDD-HHMMSS` (`Europe/Copenhagen`, unique) | auto |
 | B | `Item` | Non-empty item title | required |
-| C | `For` | `Me` or recipient name | `Me` |
+| C | `For` | `Me` (main recipient) or reusable recipient name | `Me` |
 | D | `Occasion` | `Everyday`, `Birthday`, `Christmas`, `Anniversary`, or custom | `Everyday` |
 | E | `Category` | `Tech`, `Games`, `Books`, `Home`, `Clothing`, `Other` *(dropdown validated)* | `Other` |
 | F | `Price` | Non-negative number in DKK | `0` |
 | G | `Priority` | `High`, `Medium`, `Low` *(dropdown validated)* | `Medium` |
 | H | `Status` | `Want`, `Ordered`, `Bought`, `Archived` *(dropdown validated)* | `Want` |
 | I | `URL` | Optional `http://` or `https://` link | `""` |
-| J | `Notes` | Size, color, store, or gift context | `""` |
+| J | `Notes` | Size, color, or gift context | `""` |
 | K | `AddedDate` | `YYYY-MM-DD` (`Europe/Copenhagen`) | auto |
+| L | `Shop` | Optional store/merchant name | `""` |
+| M | `BoughtDate` | Optional `YYYY-MM-DD` (auto-stamped on `Bought`, preserved on `Archived`) | `""` |
 
 ## Managing Items (`scripts/buylist.mjs` & `gsheets`)
 Always read/search before adding to prevent duplicates, look up the exact row by `ID` before updating or deleting, and write with `--value-input RAW` (using `"data"`, never `"values"`) so prices stay numeric, dates stay `YYYY-MM-DD`, and formulas/commas are stored literally.
@@ -38,14 +40,16 @@ Always read/search before adding to prevent duplicates, look up the exact row by
 ```bash
 export BUYLIST_SPREADSHEET_ID="<YOUR_SPREADSHEET_ID>"
 
-# List items (table by default, or --json)
+# List with filtering & sorting (sort: priority|shop|category|price|added|bought)
 node scripts/buylist.mjs list --status Active --json
-node scripts/buylist.mjs list --for "Me" --search "headphones"
+node scripts/buylist.mjs list --shop "Elgiganten" --category "Tech" --min-price 500 --max-price 3000 --sort price --order desc
+node scripts/buylist.mjs list --status All --bought-from 2027-01-01 --bought-to 2027-12-31 --sort bought
 
-# Add an item (validates enums/price/URL, generates unique ITM- ID, writes RAW)
+# Add an item (validates enums/price/URL/dates, generates unique ITM- ID, writes RAW)
 node scripts/buylist.mjs add \
   --item "Sony WH-1000XM5" \
   --for "Me" \
+  --shop "Elgiganten" \
   --occasion "Everyday" \
   --category "Tech" \
   --price 2499 \
@@ -53,10 +57,11 @@ node scripts/buylist.mjs add \
   --url "https://example.com/product" \
   --notes "Black"
 
-# Update only specified fields by ID
-node scripts/buylist.mjs update --id "ITM-20270101-120000" --status "Ordered" --price 2299
+# Update fields or mark Bought (auto-stamps BoughtDate)
+node scripts/buylist.mjs update --id "ITM-20270101-120000" --status "Bought"
+node scripts/buylist.mjs update --id "ITM-20270101-120000" --shop "Proshop" --price 2299
 
-# Archive (default: Status=Archived) or permanently delete (--hard)
+# Archive (default: Status=Archived, preserves BoughtDate) or permanently delete (--hard)
 node scripts/buylist.mjs delete --id "ITM-20270101-120000"
 node scripts/buylist.mjs delete --id "ITM-20270101-120000" --hard
 ```
@@ -64,7 +69,7 @@ node scripts/buylist.mjs delete --id "ITM-20270101-120000" --hard
 ### Option B — Direct `gsheets` CLI
 ```bash
 # Read all rows (UNFORMATTED_VALUE keeps numeric prices clean across locales)
-gsheets readonly read <YOUR_SPREADSHEET_ID> 'Items!A1:K' --value-render-option UNFORMATTED_VALUE --json
+gsheets readonly read <YOUR_SPREADSHEET_ID> 'Items!A1:M' --value-render-option UNFORMATTED_VALUE --json
 
 # Write/append safely via JSON batch file (RAW input, "data" key — never "values")
 gsheets mutate batch <YOUR_SPREADSHEET_ID> -f ops.json --value-input RAW

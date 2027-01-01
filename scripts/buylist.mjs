@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
  * Zero-dependency Shopping Atlas helper wrapping the authenticated `gsheets` CLI.
- * Enforces the A:K schema, enum/price/URL validation, Europe/Copenhagen IDs/dates,
- * and RAW batch writes so no service account key or npm dependencies are needed.
+ * Enforces the 13-column A:M schema, enum/price/URL/date validation,
+ * Europe/Copenhagen IDs/dates, auto-BoughtDate lifecycle, full sort/filter,
+ * and RAW batch writes (no service-account key or npm dependencies needed).
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -26,11 +27,24 @@ export const HEADERS = [
   'URL',
   'Notes',
   'AddedDate',
+  'Shop',
+  'BoughtDate',
 ];
 
 export const CATEGORIES = ['Tech', 'Games', 'Books', 'Home', 'Clothing', 'Other'];
 export const PRIORITIES = ['High', 'Medium', 'Low'];
 export const STATUSES = ['Want', 'Ordered', 'Bought', 'Archived'];
+export const SORT_FIELDS = ['priority', 'shop', 'category', 'price', 'added', 'bought'];
+const SORT_DEFAULT_ORDER = {
+  priority: 'asc',
+  shop: 'asc',
+  category: 'asc',
+  price: 'asc',
+  added: 'desc',
+  bought: 'desc',
+};
+const PRIORITY_RANK = { High: 0, Medium: 1, Low: 2 };
+const STATUS_RANK = { Want: 0, Ordered: 1, Bought: 2, Archived: 3 };
 
 const BOOLEAN_FLAGS = new Set(['hard', 'json', 'table', 'help']);
 const VALUE_FLAGS = new Set([
@@ -46,9 +60,31 @@ const VALUE_FLAGS = new Set([
   'status',
   'url',
   'notes',
+  'shop',
+  'bought-date',
   'search',
+  'min-price',
+  'max-price',
+  'added-from',
+  'added-to',
+  'bought-from',
+  'bought-to',
+  'sort',
+  'order',
 ]);
-const UPDATE_FIELDS = ['item', 'for', 'occasion', 'category', 'price', 'priority', 'status', 'url', 'notes'];
+const UPDATE_FIELDS = [
+  'item',
+  'for',
+  'occasion',
+  'category',
+  'price',
+  'priority',
+  'status',
+  'url',
+  'notes',
+  'shop',
+  'bought-date',
+];
 
 class CliError extends Error {
   constructor(message) {
@@ -68,7 +104,7 @@ export function normalizeEnum(value, allowed, fieldName) {
   return match;
 }
 
-export function parsePrice(value) {
+export function parsePrice(value, fieldName = 'price') {
   if (value === undefined || value === null || String(value).trim() === '') {
     return 0;
   }
@@ -76,7 +112,7 @@ export function parsePrice(value) {
   const num = Number(str);
   if (!Number.isFinite(num) || num < 0) {
     throw new CliError(
-      `Invalid price "${str}". Must be a non-negative finite number (DKK).`
+      `Invalid ${fieldName} "${str}". Must be a non-negative finite number (DKK).`
     );
   }
   return num;
@@ -96,6 +132,28 @@ export function validateUrl(value) {
     throw new CliError(
       `Invalid URL protocol "${parsed.protocol}". Only http:// and https:// URLs are allowed.`
     );
+  }
+  return str;
+}
+
+export function validateDate(value, fieldName = 'date') {
+  if (value === undefined || value === null) return '';
+  const str = String(value).trim();
+  if (str === '') return '';
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str);
+  if (!match) {
+    throw new CliError(`Invalid ${fieldName} "${str}". Use YYYY-MM-DD format.`);
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const check = new Date(Date.UTC(year, month - 1, day));
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day
+  ) {
+    throw new CliError(`Invalid calendar date for ${fieldName}: "${str}".`);
   }
   return str;
 }
@@ -179,6 +237,8 @@ export function rowToItem(row = []) {
     url: String(row[8] ?? '').trim(),
     notes: String(row[9] ?? '').trim(),
     addedDate: String(row[10] ?? '').trim(),
+    shop: String(row[11] ?? '').trim(),
+    boughtDate: String(row[12] ?? '').trim(),
   };
 }
 
@@ -195,6 +255,8 @@ export function itemToRow(item) {
     item.url,
     item.notes,
     item.addedDate,
+    item.shop || '',
+    item.boughtDate || '',
   ];
 }
 
@@ -216,7 +278,7 @@ function readRows(spreadsheetId, sheetName) {
     'readonly',
     'read',
     spreadsheetId,
-    sheetRange(sheetName, 'A1:K'),
+    sheetRange(sheetName, 'A1:M'),
     '--value-render-option',
     'UNFORMATTED_VALUE',
     '--json',
@@ -309,6 +371,15 @@ export function parseCliArgs(argv) {
   return { command, options };
 }
 
+function compareNullableStrings(a, b, dir) {
+  const sA = String(a ?? '').trim();
+  const sB = String(b ?? '').trim();
+  if (!sA && !sB) return 0;
+  if (!sA) return 1;
+  if (!sB) return -1;
+  return sA.localeCompare(sB) * dir;
+}
+
 function cmdList(spreadsheetId, sheetName, opts) {
   const rows = readRows(spreadsheetId, sheetName);
   if (rows.length === 0) return [];
@@ -324,6 +395,15 @@ function cmdList(spreadsheetId, sheetName, opts) {
   if (opts.for !== undefined) {
     const target = String(opts.for).trim().toLowerCase();
     items = items.filter((it) => it.for.toLowerCase() === target);
+  }
+  if (opts.shop !== undefined) {
+    const rawShop = String(opts.shop).trim();
+    if (rawShop === '__none__' || rawShop === '') {
+      items = items.filter((it) => it.shop === '');
+    } else {
+      const target = rawShop.toLowerCase();
+      items = items.filter((it) => it.shop.toLowerCase() === target);
+    }
   }
   if (opts.status !== undefined) {
     const rawStatus = String(opts.status).trim().toLowerCase();
@@ -346,15 +426,86 @@ function cmdList(spreadsheetId, sheetName, opts) {
     const target = String(opts.occasion).trim().toLowerCase();
     items = items.filter((it) => it.occasion.toLowerCase() === target);
   }
+  if (opts['min-price'] !== undefined) {
+    const minPrice = parsePrice(opts['min-price'], 'min-price');
+    items = items.filter((it) => it.price >= minPrice);
+  }
+  if (opts['max-price'] !== undefined) {
+    const maxPrice = parsePrice(opts['max-price'], 'max-price');
+    items = items.filter((it) => it.price <= maxPrice);
+  }
+  if (opts['added-from'] !== undefined) {
+    const from = validateDate(opts['added-from'], 'added-from');
+    if (from) items = items.filter((it) => it.addedDate && it.addedDate >= from);
+  }
+  if (opts['added-to'] !== undefined) {
+    const to = validateDate(opts['added-to'], 'added-to');
+    if (to) items = items.filter((it) => it.addedDate && it.addedDate <= to);
+  }
+  if (opts['bought-from'] !== undefined) {
+    const from = validateDate(opts['bought-from'], 'bought-from');
+    if (from) items = items.filter((it) => it.boughtDate && it.boughtDate >= from);
+  }
+  if (opts['bought-to'] !== undefined) {
+    const to = validateDate(opts['bought-to'], 'bought-to');
+    if (to) items = items.filter((it) => it.boughtDate && it.boughtDate <= to);
+  }
   if (opts.search !== undefined && String(opts.search).trim() !== '') {
     const needle = String(opts.search).trim().toLowerCase();
     items = items.filter((it) =>
-      [it.id, it.item, it.for, it.occasion, it.category, it.priority, it.status, it.url, it.notes]
+      [
+        it.id,
+        it.item,
+        it.shop,
+        it.for,
+        it.occasion,
+        it.category,
+        it.priority,
+        it.status,
+        it.url,
+        it.notes,
+        it.addedDate,
+        it.boughtDate,
+      ]
         .join(' ')
         .toLowerCase()
         .includes(needle)
     );
   }
+
+  const sortField = opts.sort !== undefined
+    ? normalizeEnum(opts.sort, SORT_FIELDS, 'sort')
+    : 'priority';
+  const order = opts.order !== undefined
+    ? normalizeEnum(opts.order, ['asc', 'desc'], 'order')
+    : SORT_DEFAULT_ORDER[sortField];
+  const dir = order === 'desc' ? -1 : 1;
+
+  items.sort((a, b) => {
+    let cmp = 0;
+    if (sortField === 'shop') {
+      cmp = compareNullableStrings(a.shop, b.shop, dir);
+    } else if (sortField === 'category') {
+      cmp = compareNullableStrings(a.category, b.category, dir);
+    } else if (sortField === 'price') {
+      cmp = (a.price - b.price) * dir;
+    } else if (sortField === 'added') {
+      cmp = compareNullableStrings(a.addedDate, b.addedDate, dir);
+    } else if (sortField === 'bought') {
+      cmp = compareNullableStrings(a.boughtDate, b.boughtDate, dir);
+    } else {
+      const pA = PRIORITY_RANK[a.priority] ?? 9;
+      const pB = PRIORITY_RANK[b.priority] ?? 9;
+      cmp = (pA - pB) * dir;
+    }
+    if (cmp !== 0) return cmp;
+    const sA = STATUS_RANK[a.status] ?? 9;
+    const sB = STATUS_RANK[b.status] ?? 9;
+    if (sA !== sB) return sA - sB;
+    if (a.addedDate !== b.addedDate) return b.addedDate.localeCompare(a.addedDate);
+    return b.id.localeCompare(a.id);
+  });
+
   return items;
 }
 
@@ -383,6 +534,8 @@ function cmdAdd(spreadsheetId, sheetName, opts, now = new Date()) {
       : 'Want';
   const urlVal = validateUrl(opts.url);
   const notesVal = opts.notes !== undefined ? String(opts.notes).trim() : '';
+  const shopVal = opts.shop !== undefined ? String(opts.shop).trim() : '';
+  let boughtDateVal = validateDate(opts['bought-date'], 'bought-date');
 
   const rows = readRows(spreadsheetId, sheetName);
   if (rows.length > 0 && !isRowEmpty(rows[0])) {
@@ -395,6 +548,11 @@ function cmdAdd(spreadsheetId, sheetName, opts, now = new Date()) {
       .filter(Boolean)
   );
 
+  const today = formatDateCopenhagen(now);
+  if (statusVal === 'Bought' && !boughtDateVal) {
+    boughtDateVal = today;
+  }
+
   const newItem = {
     id: generateUniqueId(existingIds, now),
     item: itemName,
@@ -406,13 +564,15 @@ function cmdAdd(spreadsheetId, sheetName, opts, now = new Date()) {
     status: statusVal,
     url: urlVal,
     notes: notesVal,
-    addedDate: formatDateCopenhagen(now),
+    addedDate: today,
+    shop: shopVal,
+    boughtDate: boughtDateVal,
   };
 
   runBatchRaw(spreadsheetId, [
     {
       op: 'append',
-      range: sheetRange(sheetName, 'A:K'),
+      range: sheetRange(sheetName, 'A:M'),
       value_input: 'RAW',
       data: [itemToRow(newItem)],
     },
@@ -421,7 +581,7 @@ function cmdAdd(spreadsheetId, sheetName, opts, now = new Date()) {
   return newItem;
 }
 
-function cmdUpdate(spreadsheetId, sheetName, opts) {
+function cmdUpdate(spreadsheetId, sheetName, opts, now = new Date()) {
   const targetId = String(opts.id ?? '').trim();
   if (!targetId) throw new CliError('Missing required flag --id "<ID>".');
 
@@ -444,6 +604,8 @@ function cmdUpdate(spreadsheetId, sheetName, opts) {
   if (rowIndex === -1) throw new CliError(`Item "${targetId}" not found.`);
 
   const updated = { ...rowToItem(rows[rowIndex]) };
+  const hasStatus = Object.prototype.hasOwnProperty.call(opts, 'status');
+  const hasBoughtDate = Object.prototype.hasOwnProperty.call(opts, 'bought-date');
 
   if (Object.prototype.hasOwnProperty.call(opts, 'item')) {
     const val = String(opts.item ?? '').trim();
@@ -469,7 +631,7 @@ function cmdUpdate(spreadsheetId, sheetName, opts) {
   if (Object.prototype.hasOwnProperty.call(opts, 'priority')) {
     updated.priority = normalizeEnum(opts.priority, PRIORITIES, 'priority');
   }
-  if (Object.prototype.hasOwnProperty.call(opts, 'status')) {
+  if (hasStatus) {
     updated.status = normalizeEnum(opts.status, STATUSES, 'status');
   }
   if (Object.prototype.hasOwnProperty.call(opts, 'url')) {
@@ -478,12 +640,26 @@ function cmdUpdate(spreadsheetId, sheetName, opts) {
   if (Object.prototype.hasOwnProperty.call(opts, 'notes')) {
     updated.notes = String(opts.notes ?? '').trim();
   }
+  if (Object.prototype.hasOwnProperty.call(opts, 'shop')) {
+    updated.shop = String(opts.shop ?? '').trim();
+  }
+
+  if (hasBoughtDate) {
+    updated.boughtDate = validateDate(opts['bought-date'], 'bought-date');
+  } else if (hasStatus) {
+    if (updated.status === 'Bought' && !updated.boughtDate) {
+      updated.boughtDate = formatDateCopenhagen(now);
+    } else if (updated.status === 'Want' || updated.status === 'Ordered') {
+      updated.boughtDate = '';
+    }
+    // If status === 'Archived', preserve existing boughtDate.
+  }
 
   const rowNum = rowIndex + 1;
   runBatchRaw(spreadsheetId, [
     {
       op: 'write',
-      range: sheetRange(sheetName, `A${rowNum}:K${rowNum}`),
+      range: sheetRange(sheetName, `A${rowNum}:M${rowNum}`),
       value_input: 'RAW',
       data: [itemToRow(updated)],
     },
@@ -538,9 +714,9 @@ export function formatTable(items) {
   if (!items || items.length === 0) return 'No matching items.';
   const cols = [
     { key: 'id', label: 'ID', max: 19 },
-    { key: 'item', label: 'Item', max: 32 },
-    { key: 'for', label: 'For', max: 12 },
-    { key: 'occasion', label: 'Occasion', max: 12 },
+    { key: 'item', label: 'Item', max: 28 },
+    { key: 'for', label: 'For', max: 10 },
+    { key: 'shop', label: 'Shop', max: 14 },
     { key: 'category', label: 'Category', max: 10 },
     {
       key: 'price',
@@ -551,6 +727,7 @@ export function formatTable(items) {
     { key: 'priority', label: 'Priority', max: 8 },
     { key: 'status', label: 'Status', max: 9 },
     { key: 'addedDate', label: 'Added', max: 10 },
+    { key: 'boughtDate', label: 'Bought', max: 10 },
   ];
   const rows = items.map((it) =>
     cols.map((c) => truncate(c.format ? c.format(it[c.key]) : it[c.key], c.max))
@@ -567,15 +744,23 @@ function printUsage() {
   console.log(`Usage: node scripts/buylist.mjs <command> [options]
 
 Commands:
-  list [--for <name>] [--status <status>] [--category <cat>] [--priority <prio>] [--occasion <occ>] [--search <text>] [--json | --table]
-      --status accepts: Active (Want/Ordered), All, ${STATUSES.join(', ')}.
+  list [--for <name>] [--shop <shop|__none__>] [--status <status>] [--category <cat>]
+       [--priority <prio>] [--occasion <occ>] [--min-price <n>] [--max-price <n>]
+       [--added-from <YYYY-MM-DD>] [--added-to <YYYY-MM-DD>]
+       [--bought-from <YYYY-MM-DD>] [--bought-to <YYYY-MM-DD>]
+       [--search <text>] [--sort <${SORT_FIELDS.join('|')}>] [--order <asc|desc>]
+       [--json | --table]
 
-  add --item "<name>" [--for "Me"] [--occasion "Everyday"] [--category "Other"] [--price 0] [--priority "Medium"] [--status "Want"] [--url ""] [--notes ""]
+  add --item "<name>" [--for "Me"] [--shop ""] [--occasion "Everyday"] [--category "Other"]
+      [--price 0] [--priority "Medium"] [--status "Want"] [--bought-date <YYYY-MM-DD>]
+      [--url ""] [--notes ""]
 
-  update --id "<ID>" [--item ...] [--for ...] [--occasion ...] [--category ...] [--price ...] [--priority ...] [--status ...] [--url ...] [--notes ...]
+  update --id "<ID>" [--item ...] [--for ...] [--shop ...] [--occasion ...] [--category ...]
+         [--price ...] [--priority ...] [--status ...] [--bought-date <YYYY-MM-DD>]
+         [--url ...] [--notes ...]
 
   delete --id "<ID>" [--hard]
-      Archive (Status=Archived) by default. Pass --hard to permanently remove the row.
+      Archive (Status=Archived, preserves BoughtDate) by default. Pass --hard to remove the row.
 
 Global options:
   --sheet-id <id>     Spreadsheet ID (or set BUYLIST_SPREADSHEET_ID env var)

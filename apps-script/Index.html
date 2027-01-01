@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-  <title>Buy List</title>
+  <title>Shopping Atlas</title>
   <style>
     :root {
       color-scheme: dark;
@@ -17,6 +17,8 @@
       --accent: #3b82f6;
       --accent-hover: #2563eb;
       --accent-soft: rgba(59, 130, 246, 0.16);
+      --shop-bg: rgba(56, 189, 248, 0.14);
+      --shop-fg: #7dd3fc;
       --high-bg: rgba(248, 113, 113, 0.16);
       --high-fg: #fca5a5;
       --med-bg: rgba(251, 191, 36, 0.16);
@@ -56,7 +58,7 @@
     }
 
     .app {
-      max-width: 720px;
+      max-width: 760px;
       margin: 0 auto;
       padding-bottom: calc(36px + var(--safe-bottom));
     }
@@ -113,11 +115,16 @@
       text-decoration: none;
       transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
       font-weight: 600;
-      font-size: 14px;
+      font-size: 13.5px;
     }
 
     button:active, .btn-link:active {
       transform: scale(0.98);
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
     }
 
     .btn-icon {
@@ -149,6 +156,22 @@
 
     .btn-secondary:hover {
       background: var(--surface-hover);
+    }
+
+    .btn-bought {
+      background: var(--bought-bg);
+      border-color: rgba(52, 211, 153, 0.35);
+      color: var(--bought-fg);
+    }
+
+    .btn-bought:hover {
+      background: rgba(52, 211, 153, 0.25);
+    }
+
+    .btn-restore {
+      background: var(--want-bg);
+      border-color: rgba(59, 130, 246, 0.35);
+      color: var(--want-fg);
     }
 
     .btn-danger {
@@ -231,7 +254,7 @@
       letter-spacing: 0.05em;
       text-transform: uppercase;
       color: var(--text-muted);
-      flex: 0 0 44px;
+      flex: 0 0 46px;
     }
 
     .pill-row {
@@ -272,6 +295,151 @@
       color: #93c5fd;
     }
 
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .sort-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex: 1 1 200px;
+    }
+
+    .sort-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .sort-select {
+      flex: 1;
+      min-width: 118px;
+      min-height: 40px;
+      padding: 6px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font: inherit;
+      font-size: 13.5px;
+      outline: none;
+    }
+
+    .sort-select:focus {
+      border-color: var(--accent);
+    }
+
+    .btn-compact {
+      min-height: 40px;
+      padding: 0 12px;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+
+    .btn-filter-toggle.has-active {
+      background: var(--accent-soft);
+      border-color: rgba(59, 130, 246, 0.55);
+      color: #93c5fd;
+    }
+
+    .filters-panel {
+      display: none;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      gap: 12px;
+      flex-direction: column;
+    }
+
+    .filters-panel.open {
+      display: flex;
+    }
+
+    .filter-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    @media (max-width: 440px) {
+      .filter-grid.stack-xs {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .filter-field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .filter-field label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .filter-field input,
+    .filter-field select {
+      width: 100%;
+      min-height: 40px;
+      padding: 7px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font: inherit;
+      font-size: 14px;
+      outline: none;
+    }
+
+    .filter-field input:focus,
+    .filter-field select:focus {
+      border-color: var(--accent);
+    }
+
+    .range-pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .filters-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      padding-top: 2px;
+    }
+
+    .active-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .active-chip {
+      min-height: 28px;
+      padding: 2px 10px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: #c9d1d9;
+      font-size: 12px;
+      font-weight: 500;
+      gap: 5px;
+    }
+
+    .active-chip:hover {
+      background: var(--surface-hover);
+      color: var(--text);
+    }
+
     .banner {
       margin: 12px 16px 0;
       padding: 12px 14px;
@@ -309,11 +477,11 @@
     }
 
     .card.is-bought {
-      border-color: rgba(52, 211, 153, 0.25);
+      border-color: rgba(52, 211, 153, 0.28);
     }
 
     .card.is-archived {
-      opacity: 0.65;
+      opacity: 0.68;
     }
 
     .card-header {
@@ -362,6 +530,11 @@
       color: #c4b5fd;
     }
 
+    .badge-shop {
+      background: var(--shop-bg);
+      color: var(--shop-fg);
+    }
+
     .badge-priority-high {
       background: var(--high-bg);
       color: var(--high-fg);
@@ -375,6 +548,26 @@
     .badge-priority-low {
       background: var(--low-bg);
       color: var(--low-fg);
+    }
+
+    .badge-status-want {
+      background: var(--want-bg);
+      color: var(--want-fg);
+    }
+
+    .badge-status-ordered {
+      background: var(--ordered-bg);
+      color: var(--ordered-fg);
+    }
+
+    .badge-status-bought {
+      background: var(--bought-bg);
+      color: var(--bought-fg);
+    }
+
+    .badge-status-archived {
+      background: var(--archived-bg);
+      color: var(--archived-fg);
     }
 
     .card-notes {
@@ -391,6 +584,9 @@
       font-size: 11.5px;
       color: var(--text-muted);
       font-variant-numeric: tabular-nums;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
     }
 
     .card-actions {
@@ -400,42 +596,14 @@
       margin-top: 2px;
     }
 
-    .status-btn {
-      flex: 1 1 auto;
-      justify-content: space-between;
+    .btn-action {
       padding: 0 12px;
       font-size: 13px;
-      border: 1px solid transparent;
+      flex: 0 1 auto;
     }
 
-    .status-want {
-      background: var(--want-bg);
-      color: var(--want-fg);
-      border-color: rgba(59, 130, 246, 0.3);
-    }
-
-    .status-ordered {
-      background: var(--ordered-bg);
-      color: var(--ordered-fg);
-      border-color: rgba(251, 191, 36, 0.3);
-    }
-
-    .status-bought {
-      background: var(--bought-bg);
-      color: var(--bought-fg);
-      border-color: rgba(52, 211, 153, 0.3);
-    }
-
-    .status-archived {
-      background: var(--archived-bg);
-      color: var(--archived-fg);
-      border-color: rgba(139, 148, 158, 0.3);
-    }
-
-    .status-next {
-      font-size: 11.5px;
-      opacity: 0.82;
-      font-weight: 500;
+    .btn-action-grow {
+      flex: 1 1 auto;
     }
 
     .btn-link {
@@ -488,7 +656,7 @@
 
     .modal {
       width: 100%;
-      max-width: 540px;
+      max-width: 560px;
       max-height: 92vh;
       overflow-y: auto;
       background: var(--surface);
@@ -550,7 +718,7 @@
     }
 
     .field textarea {
-      min-height: 82px;
+      min-height: 76px;
       resize: vertical;
     }
 
@@ -565,6 +733,35 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 10px;
+    }
+
+    .quick-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 2px;
+    }
+
+    .quick-chip {
+      min-height: 30px;
+      padding: 0 10px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .quick-chip:hover {
+      color: var(--text);
+      background: var(--surface-hover);
+    }
+
+    .quick-chip.selected {
+      background: var(--accent-soft);
+      border-color: rgba(59, 130, 246, 0.55);
+      color: #93c5fd;
     }
 
     .modal-error {
@@ -637,7 +834,7 @@
     <header class="topbar">
       <div class="topbar-row">
         <div class="brand">
-          <h1>Buy List</h1>
+          <h1>Shopping Atlas</h1>
           <div class="summary" id="summaryText">Loading items…</div>
         </div>
         <div class="topbar-actions">
@@ -664,7 +861,7 @@
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
           </svg>
         </span>
-        <input type="search" id="searchInput" class="search-input" placeholder="Search items, notes, occasions, recipients…" autocomplete="off">
+        <input type="search" id="searchInput" class="search-input" placeholder="Search items, shops, recipients, notes…" autocomplete="off">
         <button type="button" id="searchClearBtn" class="search-clear" aria-label="Clear search">&times;</button>
       </div>
 
@@ -677,6 +874,77 @@
         <span class="pill-label">Status</span>
         <div class="pill-row" id="statusPills"></div>
       </div>
+
+      <div class="toolbar">
+        <div class="sort-wrap">
+          <span class="sort-label">Sort</span>
+          <select id="sortBySelect" class="sort-select" aria-label="Sort items by">
+            <option value="priority">Priority</option>
+            <option value="shop">Shop</option>
+            <option value="category">Category</option>
+            <option value="price">Price</option>
+            <option value="added">Date Added</option>
+            <option value="bought">Date Bought</option>
+          </select>
+          <button type="button" id="sortOrderBtn" class="btn-secondary btn-compact" aria-label="Toggle sort direction">&uarr; Asc</button>
+        </div>
+        <button type="button" id="filtersToggleBtn" class="btn-secondary btn-compact btn-filter-toggle" aria-expanded="false">Filters</button>
+      </div>
+
+      <div class="filters-panel" id="filtersPanel">
+        <div class="filter-grid">
+          <div class="filter-field">
+            <label for="filterShop">Shop</label>
+            <select id="filterShop">
+              <option value="All">All shops</option>
+              <option value="__none__">(No shop)</option>
+            </select>
+          </div>
+          <div class="filter-field">
+            <label for="filterCategory">Category</label>
+            <select id="filterCategory">
+              <option value="All">All categories</option>
+              <option value="Tech">Tech</option>
+              <option value="Games">Games</option>
+              <option value="Books">Books</option>
+              <option value="Home">Home</option>
+              <option value="Clothing">Clothing</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="filter-field">
+          <label>Price range (DKK)</label>
+          <div class="range-pair">
+            <input type="number" id="filterMinPrice" min="0" step="1" inputmode="decimal" placeholder="Min kr.">
+            <input type="number" id="filterMaxPrice" min="0" step="1" inputmode="decimal" placeholder="Max kr.">
+          </div>
+        </div>
+
+        <div class="filter-grid stack-xs">
+          <div class="filter-field">
+            <label>Date Added</label>
+            <div class="range-pair">
+              <input type="date" id="filterAddedFrom" aria-label="Added from date">
+              <input type="date" id="filterAddedTo" aria-label="Added to date">
+            </div>
+          </div>
+          <div class="filter-field">
+            <label>Date Bought</label>
+            <div class="range-pair">
+              <input type="date" id="filterBoughtFrom" aria-label="Bought from date">
+              <input type="date" id="filterBoughtTo" aria-label="Bought to date">
+            </div>
+          </div>
+        </div>
+
+        <div class="filters-footer">
+          <button type="button" id="clearFiltersBtn" class="btn-secondary btn-compact">Clear filters</button>
+        </div>
+      </div>
+
+      <div class="active-chips" id="activeFilterChips"></div>
     </section>
 
     <main class="list" id="itemList"></main>
@@ -700,17 +968,18 @@
           <input type="text" id="fieldItem" required placeholder="e.g. Sony WH-1000XM5 headphones">
         </div>
 
-        <div class="field-grid">
-          <div class="field">
-            <label for="fieldFor">For</label>
-            <input type="text" id="fieldFor" list="forOptions" placeholder="Me">
-            <datalist id="forOptions"></datalist>
-          </div>
-          <div class="field">
-            <label for="fieldOccasion">Occasion</label>
-            <input type="text" id="fieldOccasion" list="occasionOptions" placeholder="Everyday">
-            <datalist id="occasionOptions"></datalist>
-          </div>
+        <div class="field">
+          <label for="fieldFor">Recipient (For)</label>
+          <input type="text" id="fieldFor" list="forOptions" placeholder="Me (or add a new name)">
+          <datalist id="forOptions"></datalist>
+          <div class="quick-chips" id="recipientChips"></div>
+        </div>
+
+        <div class="field">
+          <label for="fieldShop">Shop (optional)</label>
+          <input type="text" id="fieldShop" list="shopOptions" placeholder="e.g. Elgiganten, Proshop, Amazon">
+          <datalist id="shopOptions"></datalist>
+          <div class="quick-chips" id="shopChips"></div>
         </div>
 
         <div class="field-grid">
@@ -733,6 +1002,11 @@
 
         <div class="field-grid">
           <div class="field">
+            <label for="fieldOccasion">Occasion</label>
+            <input type="text" id="fieldOccasion" list="occasionOptions" placeholder="Everyday">
+            <datalist id="occasionOptions"></datalist>
+          </div>
+          <div class="field">
             <label for="fieldPriority">Priority</label>
             <select id="fieldPriority">
               <option value="High">High</option>
@@ -740,6 +1014,9 @@
               <option value="Low">Low</option>
             </select>
           </div>
+        </div>
+
+        <div class="field-grid">
           <div class="field">
             <label for="fieldStatus">Status</label>
             <select id="fieldStatus">
@@ -748,6 +1025,10 @@
               <option value="Bought">Bought</option>
               <option value="Archived">Archived</option>
             </select>
+          </div>
+          <div class="field">
+            <label for="fieldBoughtDate">Date Bought</label>
+            <input type="date" id="fieldBoughtDate">
           </div>
         </div>
 
@@ -758,7 +1039,7 @@
 
         <div class="field">
           <label for="fieldNotes">Notes</label>
-          <textarea id="fieldNotes" placeholder="Size, color, store, or gift context…"></textarea>
+          <textarea id="fieldNotes" placeholder="Size, color, or gift context…"></textarea>
         </div>
 
         <div class="modal-footer">
@@ -782,11 +1063,17 @@
       var DEFAULT_OCCASIONS = ['Everyday', 'Birthday', 'Christmas', 'Anniversary'];
       var PRIORITY_RANK = { High: 0, Medium: 1, Low: 2 };
       var STATUS_RANK = { Want: 0, Ordered: 1, Bought: 2, Archived: 3 };
-      var NEXT_STATUS = {
-        Want: 'Ordered',
-        Ordered: 'Bought',
-        Bought: 'Want',
-        Archived: 'Want',
+      var SORT_DEFAULT_ORDER = {
+        priority: 'asc',
+        shop: 'asc',
+        category: 'asc',
+        price: 'asc',
+        added: 'desc',
+        bought: 'desc',
+      };
+      var STORAGE_KEYS = {
+        recipients: 'shoppingAtlas.recipients',
+        shops: 'shoppingAtlas.shops',
       };
 
       var hasGas =
@@ -802,6 +1089,19 @@
         search: '',
         filterFor: 'All',
         filterStatus: 'Active',
+        filterShop: 'All',
+        filterCategory: 'All',
+        filterMinPrice: '',
+        filterMaxPrice: '',
+        filterAddedFrom: '',
+        filterAddedTo: '',
+        filterBoughtFrom: '',
+        filterBoughtTo: '',
+        filtersOpen: false,
+        sortBy: 'priority',
+        sortOrder: 'asc',
+        savedRecipients: loadStoredList(STORAGE_KEYS.recipients),
+        savedShops: loadStoredList(STORAGE_KEYS.shops),
         pendingTokens: {},
         tokenSeq: 0,
         tempSeq: 0,
@@ -817,6 +1117,20 @@
         searchClearBtn: document.getElementById('searchClearBtn'),
         forPills: document.getElementById('forPills'),
         statusPills: document.getElementById('statusPills'),
+        sortBySelect: document.getElementById('sortBySelect'),
+        sortOrderBtn: document.getElementById('sortOrderBtn'),
+        filtersToggleBtn: document.getElementById('filtersToggleBtn'),
+        filtersPanel: document.getElementById('filtersPanel'),
+        filterShop: document.getElementById('filterShop'),
+        filterCategory: document.getElementById('filterCategory'),
+        filterMinPrice: document.getElementById('filterMinPrice'),
+        filterMaxPrice: document.getElementById('filterMaxPrice'),
+        filterAddedFrom: document.getElementById('filterAddedFrom'),
+        filterAddedTo: document.getElementById('filterAddedTo'),
+        filterBoughtFrom: document.getElementById('filterBoughtFrom'),
+        filterBoughtTo: document.getElementById('filterBoughtTo'),
+        clearFiltersBtn: document.getElementById('clearFiltersBtn'),
+        activeFilterChips: document.getElementById('activeFilterChips'),
         itemList: document.getElementById('itemList'),
         modalBackdrop: document.getElementById('modalBackdrop'),
         modalTitle: document.getElementById('modalTitle'),
@@ -826,20 +1140,59 @@
         fieldId: document.getElementById('fieldId'),
         fieldItem: document.getElementById('fieldItem'),
         fieldFor: document.getElementById('fieldFor'),
-        fieldOccasion: document.getElementById('fieldOccasion'),
+        fieldShop: document.getElementById('fieldShop'),
         fieldCategory: document.getElementById('fieldCategory'),
         fieldPrice: document.getElementById('fieldPrice'),
+        fieldOccasion: document.getElementById('fieldOccasion'),
         fieldPriority: document.getElementById('fieldPriority'),
         fieldStatus: document.getElementById('fieldStatus'),
+        fieldBoughtDate: document.getElementById('fieldBoughtDate'),
         fieldUrl: document.getElementById('fieldUrl'),
         fieldNotes: document.getElementById('fieldNotes'),
         forOptions: document.getElementById('forOptions'),
+        shopOptions: document.getElementById('shopOptions'),
         occasionOptions: document.getElementById('occasionOptions'),
+        recipientChips: document.getElementById('recipientChips'),
+        shopChips: document.getElementById('shopChips'),
         archiveBtn: document.getElementById('archiveBtn'),
         cancelBtn: document.getElementById('cancelBtn'),
         saveBtn: document.getElementById('saveBtn'),
         toastWrap: document.getElementById('toastWrap'),
       };
+
+      function loadStoredList(key) {
+        try {
+          var raw = window.localStorage.getItem(key);
+          if (!raw) return [];
+          var parsed = JSON.parse(raw);
+          return Array.isArray(parsed)
+            ? parsed.map(function (v) { return String(v || '').trim(); }).filter(Boolean)
+            : [];
+        } catch (err) {
+          return [];
+        }
+      }
+
+      function saveStoredList(key, list) {
+        try {
+          window.localStorage.setItem(key, JSON.stringify(list));
+        } catch (err) {
+          // Ignore storage restrictions inside sandboxed iframes.
+        }
+      }
+
+      function rememberValue(listKey, storageKey, rawVal) {
+        var val = String(rawVal || '').trim();
+        if (!val) return;
+        var list = state[listKey];
+        var exists = list.some(function (entry) {
+          return entry.toLowerCase() === val.toLowerCase();
+        });
+        if (!exists) {
+          list.push(val);
+          saveStoredList(storageKey, list);
+        }
+      }
 
       function escapeHtml(value) {
         return String(value === undefined || value === null ? '' : value)
@@ -870,6 +1223,14 @@
         return num.toLocaleString('da-DK', { maximumFractionDigits: 2 }) + ' kr.';
       }
 
+      function todayLocalIso() {
+        var d = new Date();
+        var y = d.getFullYear();
+        var m = String(d.getMonth() + 1).padStart(2, '0');
+        var day = String(d.getDate()).padStart(2, '0');
+        return y + '-' + m + '-' + day;
+      }
+
       function cloneItem(it) {
         return Object.assign({}, it);
       }
@@ -881,7 +1242,7 @@
         els.toastWrap.appendChild(toast);
         setTimeout(function () {
           if (toast.parentNode) toast.parentNode.removeChild(toast);
-        }, isError ? 4500 : 2400);
+        }, isError ? 4500 : 2600);
       }
 
       function callServer(fnName, args) {
@@ -902,25 +1263,35 @@
       function getUniqueRecipients() {
         var seen = {};
         var others = [];
-        var hasMe = false;
-        for (var i = 0; i < state.items.length; i++) {
-          var name = String(state.items[i].for || '').trim();
+        var combined = state.items.map(function (it) { return it.for; }).concat(state.savedRecipients);
+        for (var i = 0; i < combined.length; i++) {
+          var name = String(combined[i] || '').trim();
           if (!name) continue;
           var key = name.toLowerCase();
           if (seen[key]) continue;
           seen[key] = true;
-          if (key === 'me') {
-            hasMe = true;
-          } else {
+          if (key !== 'me') {
             others.push(name);
           }
         }
-        others.sort(function (a, b) {
-          return a.localeCompare(b);
-        });
-        var result = [];
-        if (hasMe) result.push('Me');
-        return result.concat(others);
+        others.sort(function (a, b) { return a.localeCompare(b); });
+        return ['Me'].concat(others);
+      }
+
+      function getUniqueShops() {
+        var seen = {};
+        var shops = [];
+        var combined = state.items.map(function (it) { return it.shop; }).concat(state.savedShops);
+        for (var i = 0; i < combined.length; i++) {
+          var name = String(combined[i] || '').trim();
+          if (!name) continue;
+          var key = name.toLowerCase();
+          if (seen[key]) continue;
+          seen[key] = true;
+          shops.push(name);
+        }
+        shops.sort(function (a, b) { return a.localeCompare(b); });
+        return shops;
       }
 
       function getUniqueOccasions() {
@@ -941,8 +1312,51 @@
         return result;
       }
 
-      function getFilteredItems() {
+      function getActivePanelFilters() {
+        var active = [];
+        if (state.filterShop === '__none__') {
+          active.push({ key: 'filterShop', label: 'Shop: (No shop)', reset: 'All' });
+        } else if (state.filterShop !== 'All') {
+          active.push({ key: 'filterShop', label: 'Shop: ' + state.filterShop, reset: 'All' });
+        }
+        if (state.filterCategory !== 'All') {
+          active.push({ key: 'filterCategory', label: 'Category: ' + state.filterCategory, reset: 'All' });
+        }
+        if (state.filterMinPrice !== '') {
+          active.push({ key: 'filterMinPrice', label: 'Min: ' + state.filterMinPrice + ' kr.', reset: '' });
+        }
+        if (state.filterMaxPrice !== '') {
+          active.push({ key: 'filterMaxPrice', label: 'Max: ' + state.filterMaxPrice + ' kr.', reset: '' });
+        }
+        if (state.filterAddedFrom !== '') {
+          active.push({ key: 'filterAddedFrom', label: 'Added ≥ ' + state.filterAddedFrom, reset: '' });
+        }
+        if (state.filterAddedTo !== '') {
+          active.push({ key: 'filterAddedTo', label: 'Added ≤ ' + state.filterAddedTo, reset: '' });
+        }
+        if (state.filterBoughtFrom !== '') {
+          active.push({ key: 'filterBoughtFrom', label: 'Bought ≥ ' + state.filterBoughtFrom, reset: '' });
+        }
+        if (state.filterBoughtTo !== '') {
+          active.push({ key: 'filterBoughtTo', label: 'Bought ≤ ' + state.filterBoughtTo, reset: '' });
+        }
+        return active;
+      }
+
+      function compareNullableStrings(a, b, dir) {
+        var sA = String(a || '').trim();
+        var sB = String(b || '').trim();
+        if (!sA && !sB) return 0;
+        if (!sA) return 1;
+        if (!sB) return -1;
+        return sA.localeCompare(sB) * dir;
+      }
+
+      function getFilteredAndSortedItems() {
         var needle = state.search.trim().toLowerCase();
+        var minPrice = state.filterMinPrice !== '' ? Number(state.filterMinPrice) : null;
+        var maxPrice = state.filterMaxPrice !== '' ? Number(state.filterMaxPrice) : null;
+
         var filtered = state.items.filter(function (it) {
           if (state.filterFor !== 'All') {
             if (String(it.for || '').toLowerCase() !== state.filterFor.toLowerCase()) {
@@ -954,10 +1368,35 @@
           } else if (state.filterStatus !== 'All') {
             if (it.status !== state.filterStatus) return false;
           }
+          if (state.filterShop === '__none__') {
+            if (String(it.shop || '').trim() !== '') return false;
+          } else if (state.filterShop !== 'All') {
+            if (String(it.shop || '').trim().toLowerCase() !== state.filterShop.toLowerCase()) {
+              return false;
+            }
+          }
+          if (state.filterCategory !== 'All') {
+            if (String(it.category || '').toLowerCase() !== state.filterCategory.toLowerCase()) {
+              return false;
+            }
+          }
+          var price = Number(it.price || 0);
+          if (minPrice !== null && isFinite(minPrice) && price < minPrice) return false;
+          if (maxPrice !== null && isFinite(maxPrice) && price > maxPrice) return false;
+
+          var added = String(it.addedDate || '').trim();
+          if (state.filterAddedFrom && (!added || added < state.filterAddedFrom)) return false;
+          if (state.filterAddedTo && (!added || added > state.filterAddedTo)) return false;
+
+          var bought = String(it.boughtDate || '').trim();
+          if (state.filterBoughtFrom && (!bought || bought < state.filterBoughtFrom)) return false;
+          if (state.filterBoughtTo && (!bought || bought > state.filterBoughtTo)) return false;
+
           if (needle) {
             var haystack = [
               it.id,
               it.item,
+              it.shop,
               it.for,
               it.occasion,
               it.category,
@@ -965,25 +1404,44 @@
               it.status,
               it.notes,
               it.url,
+              it.addedDate,
+              it.boughtDate,
             ].join(' ').toLowerCase();
             if (haystack.indexOf(needle) === -1) return false;
           }
           return true;
         });
 
+        var dir = state.sortOrder === 'desc' ? -1 : 1;
         filtered.sort(function (a, b) {
-          var pA = PRIORITY_RANK.hasOwnProperty(a.priority) ? PRIORITY_RANK[a.priority] : 9;
-          var pB = PRIORITY_RANK.hasOwnProperty(b.priority) ? PRIORITY_RANK[b.priority] : 9;
-          if (pA !== pB) return pA - pB;
+          var cmp = 0;
+          if (state.sortBy === 'shop') {
+            cmp = compareNullableStrings(a.shop, b.shop, dir);
+          } else if (state.sortBy === 'category') {
+            cmp = compareNullableStrings(a.category, b.category, dir);
+          } else if (state.sortBy === 'price') {
+            var prA = Number(a.price || 0);
+            var prB = Number(b.price || 0);
+            cmp = (prA - prB) * dir;
+          } else if (state.sortBy === 'added') {
+            cmp = compareNullableStrings(a.addedDate, b.addedDate, dir);
+          } else if (state.sortBy === 'bought') {
+            cmp = compareNullableStrings(a.boughtDate, b.boughtDate, dir);
+          } else {
+            var pA = PRIORITY_RANK.hasOwnProperty(a.priority) ? PRIORITY_RANK[a.priority] : 9;
+            var pB = PRIORITY_RANK.hasOwnProperty(b.priority) ? PRIORITY_RANK[b.priority] : 9;
+            cmp = (pA - pB) * dir;
+          }
 
+          if (cmp !== 0) return cmp;
+
+          // Stable secondary tie-breakers
           var sA = STATUS_RANK.hasOwnProperty(a.status) ? STATUS_RANK[a.status] : 9;
           var sB = STATUS_RANK.hasOwnProperty(b.status) ? STATUS_RANK[b.status] : 9;
           if (sA !== sB) return sA - sB;
-
           var dA = String(a.addedDate || '');
           var dB = String(b.addedDate || '');
           if (dA !== dB) return dB.localeCompare(dA);
-
           return String(b.id || '').localeCompare(String(a.id || ''));
         });
 
@@ -1019,11 +1477,66 @@
         }).join('');
       }
 
+      function renderShopFilterOptions() {
+        var shops = getUniqueShops();
+        var optionsHtml =
+          '<option value="All">All shops</option>' +
+          '<option value="__none__">(No shop)</option>' +
+          shops
+            .map(function (s) {
+              return '<option value="' + escapeHtml(s) + '">' + escapeHtml(s) + '</option>';
+            })
+            .join('');
+        els.filterShop.innerHTML = optionsHtml;
+
+        if (state.filterShop !== 'All' && state.filterShop !== '__none__') {
+          var found = shops.some(function (s) {
+            return s.toLowerCase() === state.filterShop.toLowerCase();
+          });
+          if (!found) state.filterShop = 'All';
+        }
+        els.filterShop.value = state.filterShop;
+      }
+
+      function renderToolbarAndChips() {
+        els.sortBySelect.value = state.sortBy;
+        els.sortOrderBtn.innerHTML = state.sortOrder === 'desc' ? '&darr; Desc' : '&uarr; Asc';
+
+        var activeFilters = getActivePanelFilters();
+        els.filtersToggleBtn.textContent =
+          activeFilters.length > 0 ? 'Filters (' + activeFilters.length + ')' : 'Filters';
+        els.filtersToggleBtn.classList.toggle('has-active', activeFilters.length > 0);
+        els.filtersToggleBtn.setAttribute('aria-expanded', state.filtersOpen ? 'true' : 'false');
+        els.filtersPanel.classList.toggle('open', state.filtersOpen);
+
+        els.filterCategory.value = state.filterCategory;
+        els.filterMinPrice.value = state.filterMinPrice;
+        els.filterMaxPrice.value = state.filterMaxPrice;
+        els.filterAddedFrom.value = state.filterAddedFrom;
+        els.filterAddedTo.value = state.filterAddedTo;
+        els.filterBoughtFrom.value = state.filterBoughtFrom;
+        els.filterBoughtTo.value = state.filterBoughtTo;
+
+        els.activeFilterChips.innerHTML = activeFilters
+          .map(function (f) {
+            return (
+              '<button type="button" class="active-chip" data-clear-filter="' + escapeHtml(f.key) +
+              '" data-reset-val="' + escapeHtml(f.reset) + '">' +
+              escapeHtml(f.label) + ' &times;</button>'
+            );
+          })
+          .join('');
+      }
+
       function renderDatalists() {
         var recipients = getUniqueRecipients();
-        if (recipients.indexOf('Me') === -1) recipients.unshift('Me');
         els.forOptions.innerHTML = recipients
           .map(function (r) { return '<option value="' + escapeHtml(r) + '"></option>'; })
+          .join('');
+
+        var shops = getUniqueShops();
+        els.shopOptions.innerHTML = shops
+          .map(function (s) { return '<option value="' + escapeHtml(s) + '"></option>'; })
           .join('');
 
         els.occasionOptions.innerHTML = getUniqueOccasions()
@@ -1031,8 +1544,34 @@
           .join('');
       }
 
+      function renderModalQuickChips() {
+        var curFor = els.fieldFor.value.trim().toLowerCase();
+        els.recipientChips.innerHTML = getUniqueRecipients()
+          .map(function (name) {
+            var isSel = curFor === name.toLowerCase();
+            return (
+              '<button type="button" class="quick-chip' + (isSel ? ' selected' : '') +
+              '" data-pick-recipient="' + escapeHtml(name) + '">' + escapeHtml(name) + '</button>'
+            );
+          })
+          .join('');
+
+        var curShop = els.fieldShop.value.trim().toLowerCase();
+        els.shopChips.innerHTML = getUniqueShops()
+          .map(function (name) {
+            var isSel = curShop === name.toLowerCase();
+            return (
+              '<button type="button" class="quick-chip' + (isSel ? ' selected' : '') +
+              '" data-pick-shop="' + escapeHtml(name) + '">' + escapeHtml(name) + '</button>'
+            );
+          })
+          .join('');
+      }
+
       function renderList() {
         renderPills();
+        renderShopFilterOptions();
+        renderToolbarAndChips();
         renderDatalists();
 
         els.searchClearBtn.classList.toggle('visible', state.search.length > 0);
@@ -1040,7 +1579,7 @@
 
         if (state.loading && state.items.length === 0) {
           els.summaryText.textContent = 'Loading items…';
-          els.itemList.innerHTML = '<div class="state-box"><strong>Loading Buy List…</strong>Reading from Google Sheets.</div>';
+          els.itemList.innerHTML = '<div class="state-box"><strong>Loading Shopping Atlas…</strong>Reading from Google Sheets.</div>';
           return;
         }
 
@@ -1052,7 +1591,7 @@
           return;
         }
 
-        var filtered = getFilteredItems();
+        var filtered = getFilteredAndSortedItems();
         var total = filtered.reduce(function (sum, it) {
           var n = Number(it.price);
           return sum + (isFinite(n) && !isNaN(n) ? n : 0);
@@ -1065,8 +1604,8 @@
           els.itemList.innerHTML =
             '<div class="state-box"><strong>No matching items</strong>' +
             (state.items.length === 0
-              ? 'Tap "+ Add" to create your first buy list item.'
-              : 'Try adjusting your search or filter pills.') +
+              ? 'Tap "+ Add" to create your first shopping item.'
+              : 'Try adjusting your search, status pill, or filters.') +
             '</div>';
           return;
         }
@@ -1074,9 +1613,9 @@
         els.itemList.innerHTML = filtered
           .map(function (it) {
             var isPending = Boolean(state.pendingTokens[it.id]);
-            var nextStatus = NEXT_STATUS[it.status] || 'Want';
-            var statusClass = 'status-' + String(it.status || 'want').toLowerCase();
+            var statusLower = String(it.status || 'want').toLowerCase();
             var prioClass = 'badge-priority-' + String(it.priority || 'medium').toLowerCase();
+            var statusBadgeClass = 'badge-status-' + statusLower;
             var safeUrl = sanitizeUrl(it.url);
 
             var cardClasses = 'card';
@@ -1086,7 +1625,34 @@
 
             var metaParts = [];
             if (it.addedDate) metaParts.push('Added ' + it.addedDate);
+            if (it.boughtDate) metaParts.push('Bought ' + it.boughtDate);
             if (isPending) metaParts.push('Syncing…');
+
+            var actionsHtml = '';
+            if (it.status === 'Archived') {
+              var restoreLabel = it.boughtDate ? 'Restore (Bought)' : 'Restore';
+              actionsHtml +=
+                '<button type="button" class="btn-restore btn-action btn-action-grow" data-action="restore" data-id="' +
+                escapeHtml(it.id) + '"' + (isPending ? ' disabled' : '') + '>' + escapeHtml(restoreLabel) + '</button>';
+            } else if (it.status === 'Bought') {
+              actionsHtml +=
+                '<button type="button" class="btn-secondary btn-action btn-action-grow" data-action="archive" data-id="' +
+                escapeHtml(it.id) + '"' + (isPending ? ' disabled' : '') + '>Archive</button>';
+            } else {
+              actionsHtml +=
+                '<button type="button" class="btn-bought btn-action btn-action-grow" data-action="mark-bought" data-id="' +
+                escapeHtml(it.id) + '"' + (isPending ? ' disabled' : '') + '>&#10003; Bought</button>' +
+                '<button type="button" class="btn-secondary btn-action" data-action="archive" data-id="' +
+                escapeHtml(it.id) + '"' + (isPending ? ' disabled' : '') + '>Archive</button>';
+            }
+
+            if (safeUrl) {
+              actionsHtml +=
+                '<a class="btn-link" href="' + escapeHtml(safeUrl) + '" target="_blank" rel="noopener noreferrer">Link &nearr;</a>';
+            }
+            actionsHtml +=
+              '<button type="button" class="btn-edit" data-action="edit" data-id="' +
+              escapeHtml(it.id) + '"' + (isPending ? ' disabled' : '') + '>Edit</button>';
 
             return (
               '<article class="' + cardClasses + '" data-id="' + escapeHtml(it.id) + '">' +
@@ -1096,22 +1662,15 @@
                 '</div>' +
                 '<div class="badges">' +
                   '<span class="badge badge-for">' + escapeHtml(it.for || 'Me') + '</span>' +
-                  '<span class="badge">' + escapeHtml(it.occasion || 'Everyday') + '</span>' +
+                  (it.shop ? '<span class="badge badge-shop">' + escapeHtml(it.shop) + '</span>' : '') +
                   '<span class="badge">' + escapeHtml(it.category || 'Other') + '</span>' +
+                  '<span class="badge">' + escapeHtml(it.occasion || 'Everyday') + '</span>' +
                   '<span class="badge ' + escapeHtml(prioClass) + '">' + escapeHtml(it.priority || 'Medium') + '</span>' +
+                  '<span class="badge ' + escapeHtml(statusBadgeClass) + '">' + escapeHtml(it.status || 'Want') + '</span>' +
                 '</div>' +
                 (it.notes ? '<p class="card-notes">' + escapeHtml(it.notes) + '</p>' : '') +
                 (metaParts.length ? '<div class="card-meta">' + escapeHtml(metaParts.join(' · ')) + '</div>' : '') +
-                '<div class="card-actions">' +
-                  '<button type="button" class="status-btn ' + escapeHtml(statusClass) + '" data-action="cycle" data-id="' + escapeHtml(it.id) + '"' + (isPending ? ' disabled' : '') + '>' +
-                    '<span>' + escapeHtml(it.status) + '</span>' +
-                    '<span class="status-next">&rarr; ' + escapeHtml(nextStatus) + '</span>' +
-                  '</button>' +
-                  (safeUrl
-                    ? '<a class="btn-link" href="' + escapeHtml(safeUrl) + '" target="_blank" rel="noopener noreferrer">Link &nearr;</a>'
-                    : '') +
-                  '<button type="button" class="btn-edit" data-action="edit" data-id="' + escapeHtml(it.id) + '"' + (isPending ? ' disabled' : '') + '>Edit</button>' +
-                '</div>' +
+                '<div class="card-actions">' + actionsHtml + '</div>' +
               '</article>'
             );
           })
@@ -1133,6 +1692,10 @@
         callServer('getItems')
           .then(function (items) {
             state.items = Array.isArray(items) ? items : [];
+            state.items.forEach(function (it) {
+              rememberValue('savedRecipients', STORAGE_KEYS.recipients, it.for);
+              rememberValue('savedShops', STORAGE_KEYS.shops, it.shop);
+            });
             state.loading = false;
             state.error = '';
             renderList();
@@ -1158,13 +1721,23 @@
         return state.tokenSeq;
       }
 
-      function optimisticStatusChange(id, newStatus) {
+      function optimisticStatusChange(id, newStatus, toastLabel) {
         var idx = findItemIndex(id);
         if (idx === -1) return;
         var prevItem = cloneItem(state.items[idx]);
         var token = nextToken();
+        var nextBoughtDate = prevItem.boughtDate || '';
+        if (newStatus === 'Bought' && !nextBoughtDate) {
+          nextBoughtDate = todayLocalIso();
+        } else if (newStatus === 'Want' || newStatus === 'Ordered') {
+          nextBoughtDate = '';
+        }
+
         state.pendingTokens[id] = token;
-        state.items[idx] = Object.assign({}, prevItem, { status: newStatus });
+        state.items[idx] = Object.assign({}, prevItem, {
+          status: newStatus,
+          boughtDate: nextBoughtDate,
+        });
         renderList();
 
         callServer('updateItemStatus', [id, newStatus])
@@ -1176,6 +1749,7 @@
               state.items[curIdx] = serverItem;
             }
             renderList();
+            if (toastLabel) showToast(toastLabel);
           })
           .catch(function (err) {
             if (state.pendingTokens[id] === token) {
@@ -1200,11 +1774,13 @@
           els.fieldId.value = item.id;
           els.fieldItem.value = item.item || '';
           els.fieldFor.value = item.for || 'Me';
+          els.fieldShop.value = item.shop || '';
           els.fieldOccasion.value = item.occasion || 'Everyday';
           els.fieldCategory.value = item.category || 'Other';
           els.fieldPrice.value = item.price !== undefined && item.price !== null ? String(item.price) : '0';
           els.fieldPriority.value = item.priority || 'Medium';
           els.fieldStatus.value = item.status || 'Want';
+          els.fieldBoughtDate.value = item.boughtDate || '';
           els.fieldUrl.value = item.url || '';
           els.fieldNotes.value = item.notes || '';
           els.archiveBtn.style.display = 'inline-flex';
@@ -1215,16 +1791,20 @@
           els.fieldId.value = '';
           els.fieldItem.value = '';
           els.fieldFor.value = state.filterFor !== 'All' ? state.filterFor : 'Me';
+          els.fieldShop.value =
+            state.filterShop !== 'All' && state.filterShop !== '__none__' ? state.filterShop : '';
           els.fieldOccasion.value = 'Everyday';
-          els.fieldCategory.value = 'Other';
+          els.fieldCategory.value = state.filterCategory !== 'All' ? state.filterCategory : 'Other';
           els.fieldPrice.value = '';
           els.fieldPriority.value = 'Medium';
           els.fieldStatus.value = 'Want';
+          els.fieldBoughtDate.value = '';
           els.fieldUrl.value = '';
           els.fieldNotes.value = '';
           els.archiveBtn.style.display = 'none';
         }
 
+        renderModalQuickChips();
         els.modalBackdrop.classList.add('open');
         setTimeout(function () { els.fieldItem.focus(); }, 60);
       }
@@ -1237,14 +1817,6 @@
       function showModalError(msg) {
         els.modalError.textContent = msg;
         els.modalError.classList.add('visible');
-      }
-
-      function todayLocalIso() {
-        var d = new Date();
-        var y = d.getFullYear();
-        var m = String(d.getMonth() + 1).padStart(2, '0');
-        var day = String(d.getDate()).padStart(2, '0');
-        return y + '-' + m + '-' + day;
       }
 
       function handleFormSubmit(ev) {
@@ -1271,14 +1843,29 @@
           return;
         }
 
+        var forVal = els.fieldFor.value.trim() || 'Me';
+        var shopVal = els.fieldShop.value.trim();
+        var statusVal = els.fieldStatus.value;
+        var boughtDateVal = els.fieldBoughtDate.value.trim();
+        if (statusVal === 'Bought' && !boughtDateVal) {
+          boughtDateVal = todayLocalIso();
+        } else if ((statusVal === 'Want' || statusVal === 'Ordered') && !els.fieldBoughtDate.value.trim()) {
+          boughtDateVal = '';
+        }
+
+        rememberValue('savedRecipients', STORAGE_KEYS.recipients, forVal);
+        rememberValue('savedShops', STORAGE_KEYS.shops, shopVal);
+
         var payload = {
           item: itemName,
-          for: els.fieldFor.value.trim() || 'Me',
+          for: forVal,
+          shop: shopVal,
           occasion: els.fieldOccasion.value.trim() || 'Everyday',
           category: els.fieldCategory.value,
           price: price,
           priority: els.fieldPriority.value,
-          status: els.fieldStatus.value,
+          status: statusVal,
+          boughtDate: boughtDateVal,
           url: rawUrl,
           notes: els.fieldNotes.value.trim(),
         };
@@ -1353,6 +1940,15 @@
         }
       }
 
+      function onBoughtDateFilterInput(stateKey, value) {
+        state[stateKey] = value;
+        if (value && state.filterStatus === 'Active') {
+          state.filterStatus = 'All';
+          showToast('Switched status to All for Date Bought filter');
+        }
+        renderList();
+      }
+
       // Event bindings
       els.refreshBtn.addEventListener('click', function () {
         loadItems(true);
@@ -1388,6 +1984,81 @@
         renderList();
       });
 
+      els.sortBySelect.addEventListener('change', function () {
+        state.sortBy = els.sortBySelect.value;
+        state.sortOrder = SORT_DEFAULT_ORDER[state.sortBy] || 'asc';
+        renderList();
+      });
+
+      els.sortOrderBtn.addEventListener('click', function () {
+        state.sortOrder = state.sortOrder === 'asc' ? 'desc' : 'asc';
+        renderList();
+      });
+
+      els.filtersToggleBtn.addEventListener('click', function () {
+        state.filtersOpen = !state.filtersOpen;
+        renderToolbarAndChips();
+      });
+
+      els.filterShop.addEventListener('change', function () {
+        state.filterShop = els.filterShop.value;
+        renderList();
+      });
+
+      els.filterCategory.addEventListener('change', function () {
+        state.filterCategory = els.filterCategory.value;
+        renderList();
+      });
+
+      els.filterMinPrice.addEventListener('input', function () {
+        state.filterMinPrice = els.filterMinPrice.value.trim();
+        renderList();
+      });
+
+      els.filterMaxPrice.addEventListener('input', function () {
+        state.filterMaxPrice = els.filterMaxPrice.value.trim();
+        renderList();
+      });
+
+      els.filterAddedFrom.addEventListener('input', function () {
+        state.filterAddedFrom = els.filterAddedFrom.value;
+        renderList();
+      });
+
+      els.filterAddedTo.addEventListener('input', function () {
+        state.filterAddedTo = els.filterAddedTo.value;
+        renderList();
+      });
+
+      els.filterBoughtFrom.addEventListener('input', function () {
+        onBoughtDateFilterInput('filterBoughtFrom', els.filterBoughtFrom.value);
+      });
+
+      els.filterBoughtTo.addEventListener('input', function () {
+        onBoughtDateFilterInput('filterBoughtTo', els.filterBoughtTo.value);
+      });
+
+      els.clearFiltersBtn.addEventListener('click', function () {
+        state.filterShop = 'All';
+        state.filterCategory = 'All';
+        state.filterMinPrice = '';
+        state.filterMaxPrice = '';
+        state.filterAddedFrom = '';
+        state.filterAddedTo = '';
+        state.filterBoughtFrom = '';
+        state.filterBoughtTo = '';
+        renderList();
+      });
+
+      els.activeFilterChips.addEventListener('click', function (ev) {
+        var btn = ev.target.closest('[data-clear-filter]');
+        if (!btn) return;
+        var key = btn.getAttribute('data-clear-filter');
+        var reset = btn.getAttribute('data-reset-val');
+        state[key] = reset;
+        renderList();
+      });
+
       els.itemList.addEventListener('click', function (ev) {
         var btn = ev.target.closest('[data-action]');
         if (!btn) return;
@@ -1397,12 +2068,42 @@
         if (idx === -1) return;
         var item = state.items[idx];
 
-        if (action === 'cycle') {
-          var nextStatus = NEXT_STATUS[item.status] || 'Want';
-          optimisticStatusChange(id, nextStatus);
+        if (action === 'mark-bought') {
+          optimisticStatusChange(id, 'Bought', 'Marked as bought');
+        } else if (action === 'archive') {
+          optimisticStatusChange(id, 'Archived', 'Archived');
+        } else if (action === 'restore') {
+          var targetStatus = item.boughtDate ? 'Bought' : 'Want';
+          optimisticStatusChange(id, targetStatus, 'Restored to ' + targetStatus);
         } else if (action === 'edit') {
           openModal(item);
         }
+      });
+
+      els.fieldStatus.addEventListener('change', function () {
+        var st = els.fieldStatus.value;
+        if (st === 'Bought' && !els.fieldBoughtDate.value) {
+          els.fieldBoughtDate.value = todayLocalIso();
+        } else if (st === 'Want' || st === 'Ordered') {
+          els.fieldBoughtDate.value = '';
+        }
+      });
+
+      els.fieldFor.addEventListener('input', renderModalQuickChips);
+      els.fieldShop.addEventListener('input', renderModalQuickChips);
+
+      els.recipientChips.addEventListener('click', function (ev) {
+        var btn = ev.target.closest('[data-pick-recipient]');
+        if (!btn) return;
+        els.fieldFor.value = btn.getAttribute('data-pick-recipient');
+        renderModalQuickChips();
+      });
+
+      els.shopChips.addEventListener('click', function (ev) {
+        var btn = ev.target.closest('[data-pick-shop]');
+        if (!btn) return;
+        els.fieldShop.value = btn.getAttribute('data-pick-shop');
+        renderModalQuickChips();
       });
 
       els.modalCloseBtn.addEventListener('click', closeModal);
@@ -1423,9 +2124,11 @@
         if (!id) return;
         var idx = findItemIndex(id);
         if (idx === -1) return;
-        var targetStatus = state.items[idx].status === 'Archived' ? 'Want' : 'Archived';
+        var item = state.items[idx];
+        var targetStatus = item.status === 'Archived' ? (item.boughtDate ? 'Bought' : 'Want') : 'Archived';
+        var label = targetStatus === 'Archived' ? 'Archived' : 'Restored to ' + targetStatus;
         closeModal();
-        optimisticStatusChange(id, targetStatus);
+        optimisticStatusChange(id, targetStatus, label);
       });
 
       // Boot
