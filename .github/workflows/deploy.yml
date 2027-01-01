@@ -1,0 +1,74 @@
+name: Verify & Deploy Apps Script
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Security & syntax checks
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const vm = require("node:vm");
+            const assert = require("node:assert/strict");
+
+            const manifest = JSON.parse(fs.readFileSync("apps-script/appsscript.json", "utf8"));
+            assert.equal(manifest.webapp.access, "MYSELF", "Web App access must stay MYSELF");
+            assert.equal(manifest.webapp.executeAs, "USER_DEPLOYING", "executeAs must stay USER_DEPLOYING");
+
+            JSON.parse(fs.readFileSync(".clasp.example.json", "utf8"));
+
+            const codeGs = fs.readFileSync("apps-script/Code.gs", "utf8");
+            new vm.Script(codeGs, { filename: "apps-script/Code.gs" });
+            assert.ok(!/function\s+doPost\b/.test(codeGs), "doPost endpoint is forbidden");
+
+            const html = fs.readFileSync("apps-script/Index.html", "utf8");
+            const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)];
+            assert.ok(scripts.length >= 1, "Expected inline script in Index.html");
+            scripts.forEach((m, i) => {
+              new vm.Script(m[1], { filename: `apps-script/Index.html#script${i}` });
+            });
+            console.log("All Apps Script checks passed.");
+          '
+          node --check scripts/buylist.mjs
+
+  deploy:
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    env:
+      CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+      SCRIPT_ID: ${{ secrets.SCRIPT_ID }}
+      DEPLOYMENT_ID: ${{ secrets.DEPLOYMENT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Push & update live Web App deployment
+        run: |
+          if [ -z "$CLASPRC_JSON" ] || [ -z "$SCRIPT_ID" ] || [ -z "$DEPLOYMENT_ID" ]; then
+            echo "Skipping deploy: set CLASPRC_JSON, SCRIPT_ID, and DEPLOYMENT_ID repository secrets to enable automatic clasp deploys."
+            exit 0
+          fi
+          printf '%s' "$CLASPRC_JSON" > ~/.clasprc.json
+          node -e '
+            const fs = require("node:fs");
+            fs.writeFileSync(".clasp.json", JSON.stringify({
+              scriptId: process.env.SCRIPT_ID,
+              rootDir: "./apps-script",
+            }, null, 2));
+          '
+          npx --yes @google/clasp push --force
+          npx --yes @google/clasp deploy --deploymentId "$DEPLOYMENT_ID" --description "SHA ${{ github.sha }}"

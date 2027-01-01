@@ -1,0 +1,308 @@
+/**
+ * Private Buy List — Google Apps Script backend.
+ * Access: MYSELF (configured in appsscript.json).
+ * Security: Intentionally NO doPost endpoint.
+ */
+
+var SHEET_NAME = 'Items';
+var TIME_ZONE = 'Europe/Copenhagen';
+var HEADERS = [
+  'ID',
+  'Item',
+  'For',
+  'Occasion',
+  'Category',
+  'Price',
+  'Priority',
+  'Status',
+  'URL',
+  'Notes',
+  'AddedDate',
+];
+var CATEGORIES = ['Tech', 'Games', 'Books', 'Home', 'Clothing', 'Other'];
+var PRIORITIES = ['High', 'Medium', 'Low'];
+var STATUSES = ['Want', 'Ordered', 'Bought', 'Archived'];
+var LOCK_TIMEOUT_MS = 15000;
+
+function doGet() {
+  return HtmlService.createHtmlOutputFromFile('Index')
+    .setTitle('Buy List')
+    .addMetaTag(
+      'viewport',
+      'width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover'
+    )
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
+}
+
+function getSheet_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(SHEET_NAME);
+  }
+  if (sheet.getLastRow() === 0) {
+    sheet.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]);
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function normalizeEnum_(value, allowed, fieldName) {
+  var str = String(value === undefined || value === null ? '' : value).trim();
+  for (var i = 0; i < allowed.length; i++) {
+    if (allowed[i].toLowerCase() === str.toLowerCase()) {
+      return allowed[i];
+    }
+  }
+  throw new Error(
+    'Invalid ' + fieldName + ' "' + str + '". Allowed: ' + allowed.join(', ') + '.'
+  );
+}
+
+function parsePrice_(value) {
+  if (value === undefined || value === null || String(value).trim() === '') {
+    return 0;
+  }
+  var num = Number(String(value).trim());
+  if (!isFinite(num) || isNaN(num) || num < 0) {
+    throw new Error('Price must be a non-negative number (DKK).');
+  }
+  return num;
+}
+
+function validateUrl_(value) {
+  if (value === undefined || value === null) return '';
+  var str = String(value).trim();
+  if (str === '') return '';
+  if (!/^https?:\/\/\S+$/i.test(str)) {
+    throw new Error('URL must start with http:// or https://.');
+  }
+  return str;
+}
+
+function formatCellString_(val) {
+  if (val === undefined || val === null) return '';
+  if (val instanceof Date) {
+    return Utilities.formatDate(val, TIME_ZONE, 'yyyy-MM-dd');
+  }
+  return String(val).trim();
+}
+
+function rowToItem_(row) {
+  var rawPrice = row[5];
+  var numPrice =
+    rawPrice === undefined || rawPrice === null || String(rawPrice).trim() === ''
+      ? 0
+      : Number(rawPrice);
+
+  return {
+    id: formatCellString_(row[0]),
+    item: formatCellString_(row[1]),
+    for: formatCellString_(row[2]),
+    occasion: formatCellString_(row[3]),
+    category: formatCellString_(row[4]),
+    price: isFinite(numPrice) && !isNaN(numPrice) ? numPrice : 0,
+    priority: formatCellString_(row[6]),
+    status: formatCellString_(row[7]),
+    url: formatCellString_(row[8]),
+    notes: formatCellString_(row[9]),
+    addedDate: formatCellString_(row[10]),
+  };
+}
+
+function itemToRow_(item) {
+  return [
+    item.id,
+    item.item,
+    item.for,
+    item.occasion,
+    item.category,
+    item.price,
+    item.priority,
+    item.status,
+    item.url,
+    item.notes,
+    item.addedDate,
+  ];
+}
+
+function applySafeRowFormats_(sheet, rowNum) {
+  // Force text format '@' on string columns to prevent formula evaluation and date reformatting.
+  sheet.getRange(rowNum, 1, 1, 5).setNumberFormat('@');
+  sheet.getRange(rowNum, 6, 1, 1).setNumberFormat('0.##');
+  sheet.getRange(rowNum, 7, 1, 5).setNumberFormat('@');
+}
+
+function generateUniqueId_(existingIds, baseDate) {
+  var ts = (baseDate || new Date()).getTime();
+  for (var i = 0; i < 86400; i++) {
+    var id = 'ITM-' + Utilities.formatDate(new Date(ts), TIME_ZONE, 'yyyyMMdd-HHmmss');
+    if (!existingIds[id]) {
+      return id;
+    }
+    ts += 1000;
+  }
+  throw new Error('Could not generate a unique ID.');
+}
+
+function isBlankRow_(row) {
+  for (var i = 0; i < row.length; i++) {
+    if (String(row[i] === undefined || row[i] === null ? '' : row[i]).trim() !== '') {
+      return false;
+    }
+  }
+  return true;
+}
+
+function getItems() {
+  var sheet = getSheet_();
+  var values = sheet.getDataRange().getValues();
+  var items = [];
+  for (var i = 1; i < values.length; i++) {
+    if (isBlankRow_(values[i])) continue;
+    items.push(rowToItem_(values[i]));
+  }
+  return items;
+}
+
+function addItem(input) {
+  if (!input || typeof input !== 'object') {
+    throw new Error('Invalid item payload.');
+  }
+  var lock = LockService.getScriptLock();
+  lock.waitLock(LOCK_TIMEOUT_MS);
+  try {
+    var itemName = String(input.item === undefined || input.item === null ? '' : input.item).trim();
+    if (!itemName) {
+      throw new Error('Item name is required.');
+    }
+
+    var forVal = input.for !== undefined && String(input.for).trim() !== ''
+      ? String(input.for).trim()
+      : 'Me';
+    var occasionVal = input.occasion !== undefined && String(input.occasion).trim() !== ''
+      ? String(input.occasion).trim()
+      : 'Everyday';
+    var categoryVal = input.category !== undefined && String(input.category).trim() !== ''
+      ? normalizeEnum_(input.category, CATEGORIES, 'category')
+      : 'Other';
+    var priceVal = parsePrice_(input.price);
+    var priorityVal = input.priority !== undefined && String(input.priority).trim() !== ''
+      ? normalizeEnum_(input.priority, PRIORITIES, 'priority')
+      : 'Medium';
+    var statusVal = input.status !== undefined && String(input.status).trim() !== ''
+      ? normalizeEnum_(input.status, STATUSES, 'status')
+      : 'Want';
+    var urlVal = validateUrl_(input.url);
+    var notesVal = input.notes !== undefined && input.notes !== null
+      ? String(input.notes).trim()
+      : '';
+
+    var sheet = getSheet_();
+    var values = sheet.getDataRange().getValues();
+    var existingIds = {};
+    for (var i = 1; i < values.length; i++) {
+      var existingId = formatCellString_(values[i][0]);
+      if (existingId) existingIds[existingId] = true;
+    }
+
+    var now = new Date();
+    var newItem = {
+      id: generateUniqueId_(existingIds, now),
+      item: itemName,
+      for: forVal,
+      occasion: occasionVal,
+      category: categoryVal,
+      price: priceVal,
+      priority: priorityVal,
+      status: statusVal,
+      url: urlVal,
+      notes: notesVal,
+      addedDate: Utilities.formatDate(now, TIME_ZONE, 'yyyy-MM-dd'),
+    };
+
+    var nextRow = sheet.getLastRow() + 1;
+    applySafeRowFormats_(sheet, nextRow);
+    sheet.getRange(nextRow, 1, 1, HEADERS.length).setValues([itemToRow_(newItem)]);
+    SpreadsheetApp.flush();
+    return newItem;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function updateItem(id, patch) {
+  var targetId = String(id === undefined || id === null ? '' : id).trim();
+  if (!targetId) {
+    throw new Error('Item ID is required.');
+  }
+  if (!patch || typeof patch !== 'object') {
+    throw new Error('Invalid update payload.');
+  }
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(LOCK_TIMEOUT_MS);
+  try {
+    var sheet = getSheet_();
+    var values = sheet.getDataRange().getValues();
+    var rowIndex = -1;
+    for (var i = 1; i < values.length; i++) {
+      if (formatCellString_(values[i][0]) === targetId) {
+        rowIndex = i;
+        break;
+      }
+    }
+    if (rowIndex === -1) {
+      throw new Error('Item "' + targetId + '" not found.');
+    }
+
+    var updated = rowToItem_(values[rowIndex]);
+
+    if (Object.prototype.hasOwnProperty.call(patch, 'item')) {
+      var itemName = String(patch.item === undefined || patch.item === null ? '' : patch.item).trim();
+      if (!itemName) throw new Error('Item name cannot be empty.');
+      updated.item = itemName;
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, 'for')) {
+      var forVal = String(patch.for === undefined || patch.for === null ? '' : patch.for).trim();
+      if (!forVal) throw new Error('"For" cannot be empty.');
+      updated.for = forVal;
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, 'occasion')) {
+      var occasionVal = String(patch.occasion === undefined || patch.occasion === null ? '' : patch.occasion).trim();
+      if (!occasionVal) throw new Error('Occasion cannot be empty.');
+      updated.occasion = occasionVal;
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, 'category')) {
+      updated.category = normalizeEnum_(patch.category, CATEGORIES, 'category');
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, 'price')) {
+      updated.price = parsePrice_(patch.price);
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, 'priority')) {
+      updated.priority = normalizeEnum_(patch.priority, PRIORITIES, 'priority');
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, 'status')) {
+      updated.status = normalizeEnum_(patch.status, STATUSES, 'status');
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, 'url')) {
+      updated.url = validateUrl_(patch.url);
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, 'notes')) {
+      updated.notes = String(patch.notes === undefined || patch.notes === null ? '' : patch.notes).trim();
+    }
+
+    var rowNum = rowIndex + 1;
+    applySafeRowFormats_(sheet, rowNum);
+    sheet.getRange(rowNum, 1, 1, HEADERS.length).setValues([itemToRow_(updated)]);
+    SpreadsheetApp.flush();
+    return updated;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function updateItemStatus(id, newStatus) {
+  var canonical = normalizeEnum_(newStatus, STATUSES, 'status');
+  return updateItem(id, { status: canonical });
+}

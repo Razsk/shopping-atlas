@@ -1,0 +1,1436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <title>Buy List</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #21262d;
+      --surface-hover: #292f38;
+      --border: #30363d;
+      --text: #f0f6fc;
+      --text-muted: #8b949e;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --accent-soft: rgba(59, 130, 246, 0.16);
+      --high-bg: rgba(248, 113, 113, 0.16);
+      --high-fg: #fca5a5;
+      --med-bg: rgba(251, 191, 36, 0.16);
+      --med-fg: #fcd34d;
+      --low-bg: rgba(148, 163, 184, 0.16);
+      --low-fg: #cbd5e1;
+      --want-bg: rgba(59, 130, 246, 0.18);
+      --want-fg: #93c5fd;
+      --ordered-bg: rgba(251, 191, 36, 0.18);
+      --ordered-fg: #fde68a;
+      --bought-bg: rgba(52, 211, 153, 0.18);
+      --bought-fg: #6ee7b7;
+      --archived-bg: rgba(139, 148, 158, 0.18);
+      --archived-fg: #9ca3af;
+      --danger: #ef4444;
+      --danger-soft: rgba(239, 68, 68, 0.15);
+      --radius: 14px;
+      --radius-sm: 10px;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      font-size: 15px;
+      line-height: 1.45;
+      min-height: 100vh;
+    }
+
+    .app {
+      max-width: 720px;
+      margin: 0 auto;
+      padding-bottom: calc(36px + var(--safe-bottom));
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(13, 17, 23, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: calc(12px + var(--safe-top)) 16px 12px;
+    }
+
+    .topbar-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .summary {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      margin-top: 2px;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    button, .btn-link {
+      font: inherit;
+      cursor: pointer;
+      border: 1px solid transparent;
+      border-radius: var(--radius-sm);
+      min-height: 44px;
+      padding: 0 14px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      text-decoration: none;
+      transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+      font-weight: 600;
+      font-size: 14px;
+    }
+
+    button:active, .btn-link:active {
+      transform: scale(0.98);
+    }
+
+    .btn-icon {
+      width: 44px;
+      padding: 0;
+      background: var(--surface-2);
+      border-color: var(--border);
+      color: var(--text);
+    }
+
+    .btn-icon:hover {
+      background: var(--surface-hover);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+    }
+
+    .btn-secondary {
+      background: var(--surface-2);
+      border-color: var(--border);
+      color: var(--text);
+    }
+
+    .btn-secondary:hover {
+      background: var(--surface-hover);
+    }
+
+    .btn-danger {
+      background: var(--danger-soft);
+      border-color: rgba(239, 68, 68, 0.35);
+      color: #fca5a5;
+    }
+
+    .spinning svg {
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .controls {
+      padding: 12px 16px 4px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .search-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .search-icon {
+      position: absolute;
+      left: 13px;
+      color: var(--text-muted);
+      pointer-events: none;
+      display: flex;
+    }
+
+    .search-input {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 44px 10px 40px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 15px;
+      outline: none;
+    }
+
+    .search-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+    .search-clear {
+      position: absolute;
+      right: 2px;
+      width: 40px;
+      min-height: 40px;
+      padding: 0;
+      background: transparent;
+      color: var(--text-muted);
+      border: none;
+      display: none;
+    }
+
+    .search-clear.visible {
+      display: inline-flex;
+    }
+
+    .pill-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pill-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      flex: 0 0 44px;
+    }
+
+    .pill-row {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+      flex: 1;
+    }
+
+    .pill-row::-webkit-scrollbar {
+      display: none;
+    }
+
+    .pill {
+      min-height: 34px;
+      padding: 0 12px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .pill:hover {
+      color: var(--text);
+      background: var(--surface-2);
+    }
+
+    .pill.active {
+      background: var(--accent-soft);
+      border-color: rgba(59, 130, 246, 0.55);
+      color: #93c5fd;
+    }
+
+    .banner {
+      margin: 12px 16px 0;
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid rgba(251, 191, 36, 0.4);
+      background: rgba(251, 191, 36, 0.12);
+      color: #fde68a;
+      font-size: 13.5px;
+      display: none;
+    }
+
+    .banner.visible {
+      display: block;
+    }
+
+    .list {
+      padding: 12px 16px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .card.is-pending {
+      opacity: 0.72;
+    }
+
+    .card.is-bought {
+      border-color: rgba(52, 211, 153, 0.25);
+    }
+
+    .card.is-archived {
+      opacity: 0.65;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .card-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 650;
+      word-break: break-word;
+      color: var(--text);
+    }
+
+    .card-price {
+      font-size: 15.5px;
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--surface-2);
+      color: var(--text-muted);
+      border: 1px solid rgba(255, 255, 255, 0.04);
+    }
+
+    .badge-for {
+      background: rgba(167, 139, 250, 0.14);
+      color: #c4b5fd;
+    }
+
+    .badge-priority-high {
+      background: var(--high-bg);
+      color: var(--high-fg);
+    }
+
+    .badge-priority-medium {
+      background: var(--med-bg);
+      color: var(--med-fg);
+    }
+
+    .badge-priority-low {
+      background: var(--low-bg);
+      color: var(--low-fg);
+    }
+
+    .card-notes {
+      margin: 0;
+      font-size: 13.5px;
+      color: #c9d1d9;
+      white-space: pre-wrap;
+      word-break: break-word;
+      padding-left: 10px;
+      border-left: 2px solid var(--border);
+    }
+
+    .card-meta {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .card-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 2px;
+    }
+
+    .status-btn {
+      flex: 1 1 auto;
+      justify-content: space-between;
+      padding: 0 12px;
+      font-size: 13px;
+      border: 1px solid transparent;
+    }
+
+    .status-want {
+      background: var(--want-bg);
+      color: var(--want-fg);
+      border-color: rgba(59, 130, 246, 0.3);
+    }
+
+    .status-ordered {
+      background: var(--ordered-bg);
+      color: var(--ordered-fg);
+      border-color: rgba(251, 191, 36, 0.3);
+    }
+
+    .status-bought {
+      background: var(--bought-bg);
+      color: var(--bought-fg);
+      border-color: rgba(52, 211, 153, 0.3);
+    }
+
+    .status-archived {
+      background: var(--archived-bg);
+      color: var(--archived-fg);
+      border-color: rgba(139, 148, 158, 0.3);
+    }
+
+    .status-next {
+      font-size: 11.5px;
+      opacity: 0.82;
+      font-weight: 500;
+    }
+
+    .btn-link {
+      background: var(--surface-2);
+      border-color: var(--border);
+      color: #93c5fd;
+      padding: 0 12px;
+      font-size: 13px;
+    }
+
+    .btn-edit {
+      background: var(--surface-2);
+      border-color: var(--border);
+      color: var(--text);
+      padding: 0 14px;
+      font-size: 13px;
+    }
+
+    .state-box {
+      padding: 48px 24px;
+      text-align: center;
+      color: var(--text-muted);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+      background: rgba(22, 27, 34, 0.5);
+    }
+
+    .state-box strong {
+      display: block;
+      color: var(--text);
+      margin-bottom: 6px;
+      font-size: 15px;
+    }
+
+    /* Modal (bottom-sheet on mobile, centered dialog on desktop) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(0, 0, 0, 0.72);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 0;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal {
+      width: 100%;
+      max-width: 540px;
+      max-height: 92vh;
+      overflow-y: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px 20px 0 0;
+      padding: 18px 18px calc(20px + var(--safe-bottom));
+      box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.5);
+    }
+
+    @media (min-width: 600px) {
+      .modal-backdrop {
+        align-items: center;
+        padding: 24px;
+      }
+      .modal {
+        border-radius: 18px;
+        padding: 22px;
+      }
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .modal-head h2 {
+      margin: 0;
+      font-size: 18px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+
+    .field label {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .field input,
+    .field select,
+    .field textarea {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font: inherit;
+      font-size: 15px;
+      outline: none;
+    }
+
+    .field textarea {
+      min-height: 82px;
+      resize: vertical;
+    }
+
+    .field input:focus,
+    .field select:focus,
+    .field textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+    .field-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .modal-error {
+      display: none;
+      margin-bottom: 12px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--danger-soft);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: #fca5a5;
+      font-size: 13px;
+    }
+
+    .modal-error.visible {
+      display: block;
+    }
+
+    .modal-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 14px;
+      flex-wrap: wrap;
+    }
+
+    .modal-footer-right {
+      display: flex;
+      gap: 8px;
+      margin-left: auto;
+    }
+
+    /* Toast */
+    .toast-wrap {
+      position: fixed;
+      left: 16px;
+      right: 16px;
+      bottom: calc(18px + var(--safe-bottom));
+      z-index: 80;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .toast {
+      pointer-events: auto;
+      max-width: 480px;
+      width: auto;
+      padding: 11px 16px;
+      border-radius: 999px;
+      background: #1f2937;
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 13.5px;
+      font-weight: 500;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    .toast.error {
+      background: #3b1219;
+      border-color: rgba(239, 68, 68, 0.55);
+      color: #fecaca;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="topbar-row">
+        <div class="brand">
+          <h1>Buy List</h1>
+          <div class="summary" id="summaryText">Loading items…</div>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="btn-icon" id="refreshBtn" title="Refresh" aria-label="Refresh items">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
+              <polyline points="21 3 21 9 15 9"></polyline>
+            </svg>
+          </button>
+          <button type="button" class="btn-primary" id="addBtn">+ Add</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="banner" id="envBanner">
+      Preview mode: <code>google.script.run</code> is unavailable outside Google Apps Script. Deploy this project as a private Web App (<strong>Only myself</strong>) to load and edit your live Google Sheet.
+    </div>
+
+    <section class="controls">
+      <div class="search-wrap">
+        <span class="search-icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+        </span>
+        <input type="search" id="searchInput" class="search-input" placeholder="Search items, notes, occasions, recipients…" autocomplete="off">
+        <button type="button" id="searchClearBtn" class="search-clear" aria-label="Clear search">&times;</button>
+      </div>
+
+      <div class="pill-group">
+        <span class="pill-label">For</span>
+        <div class="pill-row" id="forPills"></div>
+      </div>
+
+      <div class="pill-group">
+        <span class="pill-label">Status</span>
+        <div class="pill-row" id="statusPills"></div>
+      </div>
+    </section>
+
+    <main class="list" id="itemList"></main>
+  </div>
+
+  <!-- Add / Edit Modal -->
+  <div class="modal-backdrop" id="modalBackdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal">
+      <div class="modal-head">
+        <h2 id="modalTitle">Add Item</h2>
+        <button type="button" class="btn-icon" id="modalCloseBtn" aria-label="Close">&times;</button>
+      </div>
+
+      <div class="modal-error" id="modalError"></div>
+
+      <form id="itemForm" novalidate>
+        <input type="hidden" id="fieldId">
+
+        <div class="field">
+          <label for="fieldItem">Item *</label>
+          <input type="text" id="fieldItem" required placeholder="e.g. Sony WH-1000XM5 headphones">
+        </div>
+
+        <div class="field-grid">
+          <div class="field">
+            <label for="fieldFor">For</label>
+            <input type="text" id="fieldFor" list="forOptions" placeholder="Me">
+            <datalist id="forOptions"></datalist>
+          </div>
+          <div class="field">
+            <label for="fieldOccasion">Occasion</label>
+            <input type="text" id="fieldOccasion" list="occasionOptions" placeholder="Everyday">
+            <datalist id="occasionOptions"></datalist>
+          </div>
+        </div>
+
+        <div class="field-grid">
+          <div class="field">
+            <label for="fieldCategory">Category</label>
+            <select id="fieldCategory">
+              <option value="Tech">Tech</option>
+              <option value="Games">Games</option>
+              <option value="Books">Books</option>
+              <option value="Home">Home</option>
+              <option value="Clothing">Clothing</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="fieldPrice">Price (DKK)</label>
+            <input type="number" id="fieldPrice" min="0" step="1" inputmode="decimal" placeholder="0">
+          </div>
+        </div>
+
+        <div class="field-grid">
+          <div class="field">
+            <label for="fieldPriority">Priority</label>
+            <select id="fieldPriority">
+              <option value="High">High</option>
+              <option value="Medium">Medium</option>
+              <option value="Low">Low</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="fieldStatus">Status</label>
+            <select id="fieldStatus">
+              <option value="Want">Want</option>
+              <option value="Ordered">Ordered</option>
+              <option value="Bought">Bought</option>
+              <option value="Archived">Archived</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="fieldUrl">URL (optional)</label>
+          <input type="url" id="fieldUrl" placeholder="https://...">
+        </div>
+
+        <div class="field">
+          <label for="fieldNotes">Notes</label>
+          <textarea id="fieldNotes" placeholder="Size, color, store, or gift context…"></textarea>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-danger" id="archiveBtn" style="display: none;">Archive</button>
+          <div class="modal-footer-right">
+            <button type="button" class="btn-secondary" id="cancelBtn">Cancel</button>
+            <button type="submit" class="btn-primary" id="saveBtn">Save</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast-wrap" id="toastWrap"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var STATUS_FILTERS = ['Active', 'Want', 'Ordered', 'Bought', 'Archived', 'All'];
+      var DEFAULT_OCCASIONS = ['Everyday', 'Birthday', 'Christmas', 'Anniversary'];
+      var PRIORITY_RANK = { High: 0, Medium: 1, Low: 2 };
+      var STATUS_RANK = { Want: 0, Ordered: 1, Bought: 2, Archived: 3 };
+      var NEXT_STATUS = {
+        Want: 'Ordered',
+        Ordered: 'Bought',
+        Bought: 'Want',
+        Archived: 'Want',
+      };
+
+      var hasGas =
+        typeof google !== 'undefined' &&
+        google &&
+        google.script &&
+        google.script.run;
+
+      var state = {
+        items: [],
+        loading: true,
+        error: '',
+        search: '',
+        filterFor: 'All',
+        filterStatus: 'Active',
+        pendingTokens: {},
+        tokenSeq: 0,
+        tempSeq: 0,
+        editingId: null,
+      };
+
+      var els = {
+        summaryText: document.getElementById('summaryText'),
+        refreshBtn: document.getElementById('refreshBtn'),
+        addBtn: document.getElementById('addBtn'),
+        envBanner: document.getElementById('envBanner'),
+        searchInput: document.getElementById('searchInput'),
+        searchClearBtn: document.getElementById('searchClearBtn'),
+        forPills: document.getElementById('forPills'),
+        statusPills: document.getElementById('statusPills'),
+        itemList: document.getElementById('itemList'),
+        modalBackdrop: document.getElementById('modalBackdrop'),
+        modalTitle: document.getElementById('modalTitle'),
+        modalCloseBtn: document.getElementById('modalCloseBtn'),
+        modalError: document.getElementById('modalError'),
+        itemForm: document.getElementById('itemForm'),
+        fieldId: document.getElementById('fieldId'),
+        fieldItem: document.getElementById('fieldItem'),
+        fieldFor: document.getElementById('fieldFor'),
+        fieldOccasion: document.getElementById('fieldOccasion'),
+        fieldCategory: document.getElementById('fieldCategory'),
+        fieldPrice: document.getElementById('fieldPrice'),
+        fieldPriority: document.getElementById('fieldPriority'),
+        fieldStatus: document.getElementById('fieldStatus'),
+        fieldUrl: document.getElementById('fieldUrl'),
+        fieldNotes: document.getElementById('fieldNotes'),
+        forOptions: document.getElementById('forOptions'),
+        occasionOptions: document.getElementById('occasionOptions'),
+        archiveBtn: document.getElementById('archiveBtn'),
+        cancelBtn: document.getElementById('cancelBtn'),
+        saveBtn: document.getElementById('saveBtn'),
+        toastWrap: document.getElementById('toastWrap'),
+      };
+
+      function escapeHtml(value) {
+        return String(value === undefined || value === null ? '' : value)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function sanitizeUrl(value) {
+        var str = String(value === undefined || value === null ? '' : value).trim();
+        if (!str) return '';
+        try {
+          var parsed = new URL(str);
+          if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+            return parsed.href;
+          }
+        } catch (err) {
+          return '';
+        }
+        return '';
+      }
+
+      function formatPrice(value) {
+        var num = Number(value);
+        if (!isFinite(num) || isNaN(num)) num = 0;
+        return num.toLocaleString('da-DK', { maximumFractionDigits: 2 }) + ' kr.';
+      }
+
+      function cloneItem(it) {
+        return Object.assign({}, it);
+      }
+
+      function showToast(message, isError) {
+        var toast = document.createElement('div');
+        toast.className = 'toast' + (isError ? ' error' : '');
+        toast.textContent = message;
+        els.toastWrap.appendChild(toast);
+        setTimeout(function () {
+          if (toast.parentNode) toast.parentNode.removeChild(toast);
+        }, isError ? 4500 : 2400);
+      }
+
+      function callServer(fnName, args) {
+        return new Promise(function (resolve, reject) {
+          if (!hasGas) {
+            reject(new Error('Apps Script runtime is not available.'));
+            return;
+          }
+          var runner = google.script.run
+            .withSuccessHandler(resolve)
+            .withFailureHandler(function (err) {
+              reject(new Error(err && err.message ? err.message : String(err)));
+            });
+          runner[fnName].apply(runner, args || []);
+        });
+      }
+
+      function getUniqueRecipients() {
+        var seen = {};
+        var others = [];
+        var hasMe = false;
+        for (var i = 0; i < state.items.length; i++) {
+          var name = String(state.items[i].for || '').trim();
+          if (!name) continue;
+          var key = name.toLowerCase();
+          if (seen[key]) continue;
+          seen[key] = true;
+          if (key === 'me') {
+            hasMe = true;
+          } else {
+            others.push(name);
+          }
+        }
+        others.sort(function (a, b) {
+          return a.localeCompare(b);
+        });
+        var result = [];
+        if (hasMe) result.push('Me');
+        return result.concat(others);
+      }
+
+      function getUniqueOccasions() {
+        var seen = {};
+        var result = [];
+        var source = DEFAULT_OCCASIONS.concat(
+          state.items.map(function (it) { return String(it.occasion || '').trim(); })
+        );
+        for (var i = 0; i < source.length; i++) {
+          var val = source[i];
+          if (!val) continue;
+          var key = val.toLowerCase();
+          if (!seen[key]) {
+            seen[key] = true;
+            result.push(val);
+          }
+        }
+        return result;
+      }
+
+      function getFilteredItems() {
+        var needle = state.search.trim().toLowerCase();
+        var filtered = state.items.filter(function (it) {
+          if (state.filterFor !== 'All') {
+            if (String(it.for || '').toLowerCase() !== state.filterFor.toLowerCase()) {
+              return false;
+            }
+          }
+          if (state.filterStatus === 'Active') {
+            if (it.status !== 'Want' && it.status !== 'Ordered') return false;
+          } else if (state.filterStatus !== 'All') {
+            if (it.status !== state.filterStatus) return false;
+          }
+          if (needle) {
+            var haystack = [
+              it.id,
+              it.item,
+              it.for,
+              it.occasion,
+              it.category,
+              it.priority,
+              it.status,
+              it.notes,
+              it.url,
+            ].join(' ').toLowerCase();
+            if (haystack.indexOf(needle) === -1) return false;
+          }
+          return true;
+        });
+
+        filtered.sort(function (a, b) {
+          var pA = PRIORITY_RANK.hasOwnProperty(a.priority) ? PRIORITY_RANK[a.priority] : 9;
+          var pB = PRIORITY_RANK.hasOwnProperty(b.priority) ? PRIORITY_RANK[b.priority] : 9;
+          if (pA !== pB) return pA - pB;
+
+          var sA = STATUS_RANK.hasOwnProperty(a.status) ? STATUS_RANK[a.status] : 9;
+          var sB = STATUS_RANK.hasOwnProperty(b.status) ? STATUS_RANK[b.status] : 9;
+          if (sA !== sB) return sA - sB;
+
+          var dA = String(a.addedDate || '');
+          var dB = String(b.addedDate || '');
+          if (dA !== dB) return dB.localeCompare(dA);
+
+          return String(b.id || '').localeCompare(String(a.id || ''));
+        });
+
+        return filtered;
+      }
+
+      function renderPills() {
+        var recipients = getUniqueRecipients();
+        if (state.filterFor !== 'All') {
+          var stillExists = recipients.some(function (r) {
+            return r.toLowerCase() === state.filterFor.toLowerCase();
+          });
+          if (!stillExists) state.filterFor = 'All';
+        }
+
+        var forList = ['All'].concat(recipients);
+        els.forPills.innerHTML = forList
+          .map(function (name) {
+            var isActive = state.filterFor.toLowerCase() === name.toLowerCase();
+            return (
+              '<button type="button" class="pill' + (isActive ? ' active' : '') +
+              '" data-for-pill="' + escapeHtml(name) + '">' + escapeHtml(name) + '</button>'
+            );
+          })
+          .join('');
+
+        els.statusPills.innerHTML = STATUS_FILTERS.map(function (st) {
+          var isActive = state.filterStatus === st;
+          return (
+            '<button type="button" class="pill' + (isActive ? ' active' : '') +
+            '" data-status-pill="' + escapeHtml(st) + '">' + escapeHtml(st) + '</button>'
+          );
+        }).join('');
+      }
+
+      function renderDatalists() {
+        var recipients = getUniqueRecipients();
+        if (recipients.indexOf('Me') === -1) recipients.unshift('Me');
+        els.forOptions.innerHTML = recipients
+          .map(function (r) { return '<option value="' + escapeHtml(r) + '"></option>'; })
+          .join('');
+
+        els.occasionOptions.innerHTML = getUniqueOccasions()
+          .map(function (o) { return '<option value="' + escapeHtml(o) + '"></option>'; })
+          .join('');
+      }
+
+      function renderList() {
+        renderPills();
+        renderDatalists();
+
+        els.searchClearBtn.classList.toggle('visible', state.search.length > 0);
+        els.refreshBtn.classList.toggle('spinning', state.loading);
+
+        if (state.loading && state.items.length === 0) {
+          els.summaryText.textContent = 'Loading items…';
+          els.itemList.innerHTML = '<div class="state-box"><strong>Loading Buy List…</strong>Reading from Google Sheets.</div>';
+          return;
+        }
+
+        if (state.error && state.items.length === 0) {
+          els.summaryText.textContent = 'Unavailable';
+          els.itemList.innerHTML =
+            '<div class="state-box"><strong>Could not load items</strong>' +
+            escapeHtml(state.error) + '</div>';
+          return;
+        }
+
+        var filtered = getFilteredItems();
+        var total = filtered.reduce(function (sum, it) {
+          var n = Number(it.price);
+          return sum + (isFinite(n) && !isNaN(n) ? n : 0);
+        }, 0);
+
+        els.summaryText.textContent =
+          filtered.length + (filtered.length === 1 ? ' item' : ' items') + ' · ' + formatPrice(total);
+
+        if (filtered.length === 0) {
+          els.itemList.innerHTML =
+            '<div class="state-box"><strong>No matching items</strong>' +
+            (state.items.length === 0
+              ? 'Tap "+ Add" to create your first buy list item.'
+              : 'Try adjusting your search or filter pills.') +
+            '</div>';
+          return;
+        }
+
+        els.itemList.innerHTML = filtered
+          .map(function (it) {
+            var isPending = Boolean(state.pendingTokens[it.id]);
+            var nextStatus = NEXT_STATUS[it.status] || 'Want';
+            var statusClass = 'status-' + String(it.status || 'want').toLowerCase();
+            var prioClass = 'badge-priority-' + String(it.priority || 'medium').toLowerCase();
+            var safeUrl = sanitizeUrl(it.url);
+
+            var cardClasses = 'card';
+            if (isPending) cardClasses += ' is-pending';
+            if (it.status === 'Bought') cardClasses += ' is-bought';
+            if (it.status === 'Archived') cardClasses += ' is-archived';
+
+            var metaParts = [];
+            if (it.addedDate) metaParts.push('Added ' + it.addedDate);
+            if (isPending) metaParts.push('Syncing…');
+
+            return (
+              '<article class="' + cardClasses + '" data-id="' + escapeHtml(it.id) + '">' +
+                '<div class="card-header">' +
+                  '<h3 class="card-title">' + escapeHtml(it.item) + '</h3>' +
+                  '<span class="card-price">' + escapeHtml(formatPrice(it.price)) + '</span>' +
+                '</div>' +
+                '<div class="badges">' +
+                  '<span class="badge badge-for">' + escapeHtml(it.for || 'Me') + '</span>' +
+                  '<span class="badge">' + escapeHtml(it.occasion || 'Everyday') + '</span>' +
+                  '<span class="badge">' + escapeHtml(it.category || 'Other') + '</span>' +
+                  '<span class="badge ' + escapeHtml(prioClass) + '">' + escapeHtml(it.priority || 'Medium') + '</span>' +
+                '</div>' +
+                (it.notes ? '<p class="card-notes">' + escapeHtml(it.notes) + '</p>' : '') +
+                (metaParts.length ? '<div class="card-meta">' + escapeHtml(metaParts.join(' · ')) + '</div>' : '') +
+                '<div class="card-actions">' +
+                  '<button type="button" class="status-btn ' + escapeHtml(statusClass) + '" data-action="cycle" data-id="' + escapeHtml(it.id) + '"' + (isPending ? ' disabled' : '') + '>' +
+                    '<span>' + escapeHtml(it.status) + '</span>' +
+                    '<span class="status-next">&rarr; ' + escapeHtml(nextStatus) + '</span>' +
+                  '</button>' +
+                  (safeUrl
+                    ? '<a class="btn-link" href="' + escapeHtml(safeUrl) + '" target="_blank" rel="noopener noreferrer">Link &nearr;</a>'
+                    : '') +
+                  '<button type="button" class="btn-edit" data-action="edit" data-id="' + escapeHtml(it.id) + '"' + (isPending ? ' disabled' : '') + '>Edit</button>' +
+                '</div>' +
+              '</article>'
+            );
+          })
+          .join('');
+      }
+
+      function loadItems(showSuccessToast) {
+        if (!hasGas) {
+          state.loading = false;
+          state.error = '';
+          els.envBanner.classList.add('visible');
+          renderList();
+          return;
+        }
+        state.loading = true;
+        state.error = '';
+        renderList();
+
+        callServer('getItems')
+          .then(function (items) {
+            state.items = Array.isArray(items) ? items : [];
+            state.loading = false;
+            state.error = '';
+            renderList();
+            if (showSuccessToast) showToast('Refreshed');
+          })
+          .catch(function (err) {
+            state.loading = false;
+            state.error = err.message;
+            renderList();
+            showToast('Failed to load: ' + err.message, true);
+          });
+      }
+
+      function findItemIndex(id) {
+        for (var i = 0; i < state.items.length; i++) {
+          if (state.items[i].id === id) return i;
+        }
+        return -1;
+      }
+
+      function nextToken() {
+        state.tokenSeq += 1;
+        return state.tokenSeq;
+      }
+
+      function optimisticStatusChange(id, newStatus) {
+        var idx = findItemIndex(id);
+        if (idx === -1) return;
+        var prevItem = cloneItem(state.items[idx]);
+        var token = nextToken();
+        state.pendingTokens[id] = token;
+        state.items[idx] = Object.assign({}, prevItem, { status: newStatus });
+        renderList();
+
+        callServer('updateItemStatus', [id, newStatus])
+          .then(function (serverItem) {
+            if (state.pendingTokens[id] !== token) return;
+            delete state.pendingTokens[id];
+            var curIdx = findItemIndex(id);
+            if (curIdx !== -1 && serverItem) {
+              state.items[curIdx] = serverItem;
+            }
+            renderList();
+          })
+          .catch(function (err) {
+            if (state.pendingTokens[id] === token) {
+              delete state.pendingTokens[id];
+              var curIdx = findItemIndex(id);
+              if (curIdx !== -1) {
+                state.items[curIdx] = prevItem;
+              }
+            }
+            renderList();
+            showToast('Status update failed: ' + err.message, true);
+          });
+      }
+
+      function openModal(item) {
+        els.modalError.textContent = '';
+        els.modalError.classList.remove('visible');
+
+        if (item) {
+          state.editingId = item.id;
+          els.modalTitle.textContent = 'Edit Item';
+          els.fieldId.value = item.id;
+          els.fieldItem.value = item.item || '';
+          els.fieldFor.value = item.for || 'Me';
+          els.fieldOccasion.value = item.occasion || 'Everyday';
+          els.fieldCategory.value = item.category || 'Other';
+          els.fieldPrice.value = item.price !== undefined && item.price !== null ? String(item.price) : '0';
+          els.fieldPriority.value = item.priority || 'Medium';
+          els.fieldStatus.value = item.status || 'Want';
+          els.fieldUrl.value = item.url || '';
+          els.fieldNotes.value = item.notes || '';
+          els.archiveBtn.style.display = 'inline-flex';
+          els.archiveBtn.textContent = item.status === 'Archived' ? 'Restore' : 'Archive';
+        } else {
+          state.editingId = null;
+          els.modalTitle.textContent = 'Add Item';
+          els.fieldId.value = '';
+          els.fieldItem.value = '';
+          els.fieldFor.value = state.filterFor !== 'All' ? state.filterFor : 'Me';
+          els.fieldOccasion.value = 'Everyday';
+          els.fieldCategory.value = 'Other';
+          els.fieldPrice.value = '';
+          els.fieldPriority.value = 'Medium';
+          els.fieldStatus.value = 'Want';
+          els.fieldUrl.value = '';
+          els.fieldNotes.value = '';
+          els.archiveBtn.style.display = 'none';
+        }
+
+        els.modalBackdrop.classList.add('open');
+        setTimeout(function () { els.fieldItem.focus(); }, 60);
+      }
+
+      function closeModal() {
+        els.modalBackdrop.classList.remove('open');
+        state.editingId = null;
+      }
+
+      function showModalError(msg) {
+        els.modalError.textContent = msg;
+        els.modalError.classList.add('visible');
+      }
+
+      function todayLocalIso() {
+        var d = new Date();
+        var y = d.getFullYear();
+        var m = String(d.getMonth() + 1).padStart(2, '0');
+        var day = String(d.getDate()).padStart(2, '0');
+        return y + '-' + m + '-' + day;
+      }
+
+      function handleFormSubmit(ev) {
+        ev.preventDefault();
+        var itemName = els.fieldItem.value.trim();
+        if (!itemName) {
+          showModalError('Please enter an item name.');
+          els.fieldItem.focus();
+          return;
+        }
+
+        var rawPrice = els.fieldPrice.value.trim();
+        var price = rawPrice === '' ? 0 : Number(rawPrice);
+        if (!isFinite(price) || isNaN(price) || price < 0) {
+          showModalError('Price must be a non-negative number (DKK).');
+          els.fieldPrice.focus();
+          return;
+        }
+
+        var rawUrl = els.fieldUrl.value.trim();
+        if (rawUrl && !sanitizeUrl(rawUrl)) {
+          showModalError('URL must start with http:// or https://');
+          els.fieldUrl.focus();
+          return;
+        }
+
+        var payload = {
+          item: itemName,
+          for: els.fieldFor.value.trim() || 'Me',
+          occasion: els.fieldOccasion.value.trim() || 'Everyday',
+          category: els.fieldCategory.value,
+          price: price,
+          priority: els.fieldPriority.value,
+          status: els.fieldStatus.value,
+          url: rawUrl,
+          notes: els.fieldNotes.value.trim(),
+        };
+
+        var editId = state.editingId;
+        closeModal();
+
+        if (editId) {
+          var idx = findItemIndex(editId);
+          if (idx === -1) return;
+          var prevItem = cloneItem(state.items[idx]);
+          var token = nextToken();
+          state.pendingTokens[editId] = token;
+          state.items[idx] = Object.assign({}, prevItem, payload);
+          renderList();
+
+          callServer('updateItem', [editId, payload])
+            .then(function (serverItem) {
+              if (state.pendingTokens[editId] !== token) return;
+              delete state.pendingTokens[editId];
+              var curIdx = findItemIndex(editId);
+              if (curIdx !== -1 && serverItem) {
+                state.items[curIdx] = serverItem;
+              }
+              renderList();
+              showToast('Item updated');
+            })
+            .catch(function (err) {
+              if (state.pendingTokens[editId] === token) {
+                delete state.pendingTokens[editId];
+                var curIdx = findItemIndex(editId);
+                if (curIdx !== -1) {
+                  state.items[curIdx] = prevItem;
+                }
+              }
+              renderList();
+              showToast('Update failed: ' + err.message, true);
+            });
+        } else {
+          state.tempSeq += 1;
+          var tempId = 'TMP-' + state.tempSeq;
+          var tokenAdd = nextToken();
+          state.pendingTokens[tempId] = tokenAdd;
+          var tempItem = Object.assign(
+            { id: tempId, addedDate: todayLocalIso() },
+            payload
+          );
+          state.items.unshift(tempItem);
+          renderList();
+
+          callServer('addItem', [payload])
+            .then(function (serverItem) {
+              delete state.pendingTokens[tempId];
+              var curIdx = findItemIndex(tempId);
+              if (curIdx !== -1) {
+                state.items[curIdx] = serverItem;
+              } else if (serverItem) {
+                state.items.unshift(serverItem);
+              }
+              renderList();
+              showToast('Item added');
+            })
+            .catch(function (err) {
+              delete state.pendingTokens[tempId];
+              var curIdx = findItemIndex(tempId);
+              if (curIdx !== -1) {
+                state.items.splice(curIdx, 1);
+              }
+              renderList();
+              showToast('Could not add item: ' + err.message, true);
+            });
+        }
+      }
+
+      // Event bindings
+      els.refreshBtn.addEventListener('click', function () {
+        loadItems(true);
+      });
+
+      els.addBtn.addEventListener('click', function () {
+        openModal(null);
+      });
+
+      els.searchInput.addEventListener('input', function () {
+        state.search = els.searchInput.value;
+        renderList();
+      });
+
+      els.searchClearBtn.addEventListener('click', function () {
+        state.search = '';
+        els.searchInput.value = '';
+        els.searchInput.focus();
+        renderList();
+      });
+
+      els.forPills.addEventListener('click', function (ev) {
+        var btn = ev.target.closest('[data-for-pill]');
+        if (!btn) return;
+        state.filterFor = btn.getAttribute('data-for-pill');
+        renderList();
+      });
+
+      els.statusPills.addEventListener('click', function (ev) {
+        var btn = ev.target.closest('[data-status-pill]');
+        if (!btn) return;
+        state.filterStatus = btn.getAttribute('data-status-pill');
+        renderList();
+      });
+
+      els.itemList.addEventListener('click', function (ev) {
+        var btn = ev.target.closest('[data-action]');
+        if (!btn) return;
+        var id = btn.getAttribute('data-id');
+        var action = btn.getAttribute('data-action');
+        var idx = findItemIndex(id);
+        if (idx === -1) return;
+        var item = state.items[idx];
+
+        if (action === 'cycle') {
+          var nextStatus = NEXT_STATUS[item.status] || 'Want';
+          optimisticStatusChange(id, nextStatus);
+        } else if (action === 'edit') {
+          openModal(item);
+        }
+      });
+
+      els.modalCloseBtn.addEventListener('click', closeModal);
+      els.cancelBtn.addEventListener('click', closeModal);
+      els.modalBackdrop.addEventListener('click', function (ev) {
+        if (ev.target === els.modalBackdrop) closeModal();
+      });
+      document.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Escape' && els.modalBackdrop.classList.contains('open')) {
+          closeModal();
+        }
+      });
+
+      els.itemForm.addEventListener('submit', handleFormSubmit);
+
+      els.archiveBtn.addEventListener('click', function () {
+        var id = state.editingId;
+        if (!id) return;
+        var idx = findItemIndex(id);
+        if (idx === -1) return;
+        var targetStatus = state.items[idx].status === 'Archived' ? 'Want' : 'Archived';
+        closeModal();
+        optimisticStatusChange(id, targetStatus);
+      });
+
+      // Boot
+      loadItems(false);
+    })();
+  </script>
+</body>
+</html>
