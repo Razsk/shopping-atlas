@@ -1,12 +1,12 @@
 # Shopping Atlas
 
-A strictly private personal shopping & gift tracker backed by a **single Google Sheet** (`Items` tab, `A:N`), a **mobile-first Google Apps Script Web App** (`Only myself` access, no public webhook), and an optional zero-dependency CLI helper (`scripts/buylist.mjs`) for AI/terminal workflows.
+A strictly private personal shopping & gift tracker backed by a **single Google Sheet** (`Items` tab, `A:O`), a **mobile-first Google Apps Script Web App** (`Only myself` access, no public webhook), and an optional zero-dependency CLI helper (`scripts/buylist.mjs`) for AI/terminal workflows.
 
 ## Architecture
 
 ```text
                     ┌────────────────────────────────────────┐
-                    │   Google Sheet ("Items" tab, A:N)      │
+                    │   Google Sheet ("Items" tab, A:O)      │
                     │   Single source of truth (private)     │
                     └──────▲──────────────────────────▲──────┘
                            │                          │
@@ -33,14 +33,14 @@ A strictly private personal shopping & gift tracker backed by a **single Google 
 ## Key Features
 - **Full Delivery Lifecycle:** Track items across `Want`, `Ordered`, `Shipped`, `Ready for Pickup`, `Delivered`, `Bought`, and `Archived`. The default `Active` view shows all open/in-transit items and hides closed (`Bought` / `Archived`) entries.
 - **Automatic `BoughtDate` & `ClosedDate`:** Marking an item **`Bought`** stamps both `BoughtDate` and `ClosedDate` (`Europe/Copenhagen`). Archiving an item stamps `ClosedDate` while preserving any existing `BoughtDate`. Moving an item back to an active status clears both dates unless explicitly specified.
-- **Sort & Filter Everything:** Sort ascending or descending (blanks always last) and filter by **Shop**, **Category**, **Price (DKK range)**, **Date Added**, **Date Bought**, and **Date Closed**—plus live search, **Recipient (`For`)** pills, and **Status** pills.
+- **Sort & Filter Everything:** Sort ascending or descending (blanks always last) and filter by **Shop**, **Trustpilot score (`1.0`–`5.0`)**, **Category**, **Price (DKK range)**, **Date Added**, **Date Bought**, and **Date Closed**—plus live search, **Recipient (`For`)** pills, and **Status** pills.
 - **1-Tap Bought, Archive & Restore:** Direct card action buttons with optimistic UI and per-item rollback on error.
-- **Reusable Recipients & Shops:** `Me` is the default main recipient; adding any new recipient or shop name saves it to quick-pick chips (merged from the sheet and `localStorage`) so you can reuse names in one tap.
+- **Reusable Recipients & Shops:** `Me` is the default main recipient; adding any new recipient or shop name saves it to quick-pick chips (merged from the sheet and `localStorage`) so you can reuse names in one tap, and selecting a known shop automatically prefills its saved Trustpilot score if empty.
 - **Private & Zero-Infra:** No servers, no cloud DB costs, no service-account keys. `apps-script/appsscript.json` restricts access to `"MYSELF"` (`"executeAs": "USER_DEPLOYING"`), and `Code.gs` intentionally exposes no `doPost()` endpoint.
 
 ## Sheet Schema (`Items` Tab, Row 1 Headers)
 
-Exact column order (`A` through `N`). Existing 11- or 13-column sheets automatically receive the missing trailing headers (`Shop`, `BoughtDate`, `ClosedDate`) on first load.
+Exact column order (`A` through `O`). Existing 11-, 13-, or 14-column sheets automatically receive the missing trailing headers (`Shop`, `BoughtDate`, `ClosedDate`, `TrustpilotScore`) on first load.
 
 | Column | Field | Allowed Values / Format | Default |
 | :--- | :--- | :--- | :--- |
@@ -58,6 +58,7 @@ Exact column order (`A` through `N`). Existing 11- or 13-column sheets automatic
 | L | `Shop` | Optional store/merchant name | `""` |
 | M | `BoughtDate` | Optional `YYYY-MM-DD` (auto-stamped on `Bought`, preserved on `Archived`) | `""` |
 | N | `ClosedDate` | Optional `YYYY-MM-DD` (auto-stamped on `Bought` or `Archived`) | `""` |
+| O | `TrustpilotScore` | Optional numeric `1.0`–`5.0` score for the webshop (`""` if absent) | `""` |
 
 ## Quick Start
 
@@ -77,17 +78,17 @@ Configure it as follows:
 1. Rename the first tab to: Items
 2. Set the spreadsheet timezone to: Europe/Copenhagen (replace with your timezone if different)
    and set the locale to: da_DK (replace with your local locale if different).
-3. Write these exact 14 column headers into Items!A1:N1 using RAW value input:
-   ID | Item | For | Occasion | Category | Price | Priority | Status | URL | Notes | AddedDate | Shop | BoughtDate | ClosedDate
+3. Write these exact 15 column headers into Items!A1:O1 using RAW value input:
+   ID | Item | For | Occasion | Category | Price | Priority | Status | URL | Notes | AddedDate | Shop | BoughtDate | ClosedDate | TrustpilotScore
 4. Freeze Row 1, bold the header row, set its background to #161B22 and text color to #F0F6FC,
    and align headers left.
 5. Set clean column widths (pixels):
-   A=180, B=260, C=110, D=120, E=100, F=95, G=90, H=130, I=220, J=260, K=105, L=140, M=115, N=115
+   A=180, B=260, C=110, D=120, E=100, F=95, G=90, H=130, I=220, J=260, K=105, L=140, M=115, N=115, O=120
 6. Add strict dropdown data validation rules:
    - Items!E2:E1000 (Category): Tech, Games, Books, Home, Clothing, Other
    - Items!G2:G1000 (Priority): High, Medium, Low
    - Items!H2:H1000 (Status): Want, Ordered, Shipped, Ready for Pickup, Delivered, Bought, Archived
-7. Read back Items!A1:N1 to verify all 14 headers match exactly, then reply with my new
+7. Read back Items!A1:O1 to verify all 15 headers match exactly, then reply with my new
    Spreadsheet ID and Google Sheet URL.
 ```
 
@@ -95,8 +96,8 @@ Configure it as follows:
 
 1. Open [https://sheets.new](https://sheets.new) to create a blank Google Sheet. Keep sharing set to **Restricted** (private to your account).
 2. Rename the spreadsheet to **`Buy List`** (top-left title) and rename the bottom tab from `Sheet1` to **`Items`**.
-3. Put these exact 14 headers in Row 1 (`A1` through `N1`):
-   - `A1`: `ID` · `B1`: `Item` · `C1`: `For` · `D1`: `Occasion` · `E1`: `Category` · `F1`: `Price` · `G1`: `Priority` · `H1`: `Status` · `I1`: `URL` · `J1`: `Notes` · `K1`: `AddedDate` · `L1`: `Shop` · `M1`: `BoughtDate` · `N1`: `ClosedDate`
+3. Put these exact 15 headers in Row 1 (`A1` through `O1`):
+   - `A1`: `ID` · `B1`: `Item` · `C1`: `For` · `D1`: `Occasion` · `E1`: `Category` · `F1`: `Price` · `G1`: `Priority` · `H1`: `Status` · `I1`: `URL` · `J1`: `Notes` · `K1`: `AddedDate` · `L1`: `Shop` · `M1`: `BoughtDate` · `N1`: `ClosedDate` · `O1`: `TrustpilotScore`
 4. Freeze Row 1 via **View → Freeze → 1 row**.
 5. *(Optional)* Add dropdown rules via **Data → Data validation** on `E2:E1000` (`Category`), `G2:G1000` (`Priority`), and `H2:H1000` (`Status`) using the allowed values in the schema table above.
 
@@ -149,7 +150,7 @@ Configure it as follows:
 
 This step is **completely optional** if you only use the mobile Web App and Google Sheet UI.
 
-[`scripts/buylist.mjs`](scripts/buylist.mjs) is a **zero-dependency Node.js CLI wrapper** around the `gsheets` CLI. It enforces the 14-column `A:N` schema, validates categories/priorities/statuses/prices/`http(s)` URLs/`YYYY-MM-DD` dates, generates unique `ITM-YYYYMMDD-HHMMSS` IDs (`Europe/Copenhagen`), automatically stamps/preserves `BoughtDate` and `ClosedDate`, and writes every row with `--value-input RAW` (no `npm install`, `node_modules/`, or `service-account.json` required).
+[`scripts/buylist.mjs`](scripts/buylist.mjs) is a **zero-dependency Node.js CLI wrapper** around the `gsheets` CLI. It enforces the 15-column `A:O` schema, validates categories/priorities/statuses/prices/Trustpilot scores (`1.0`–`5.0`)/`http(s)` URLs/`YYYY-MM-DD` dates, generates unique `ITM-YYYYMMDD-HHMMSS` IDs (`Europe/Copenhagen`), automatically stamps/preserves `BoughtDate` and `ClosedDate`, and writes every row with `--value-input RAW` (no `npm install`, `node_modules/`, or `service-account.json` required).
 
 #### Prerequisites
 1. **Node.js 18+** (`node -v`)
@@ -180,6 +181,7 @@ node scripts/buylist.mjs --help
     --item "Sony WH-1000XM5" \
     --for "Me" \
     --shop "Elgiganten" \
+    --trustpilot 4.2 \
     --occasion "Everyday" \
     --category "Tech" \
     --price 2499 \
@@ -193,8 +195,9 @@ node scripts/buylist.mjs --help
   # Active items (Want, Ordered, Shipped, Ready for Pickup, Delivered)
   node scripts/buylist.mjs list --status Active
 
-  # Filter by shop, category, and DKK price range, sorted highest price first
+  # Filter by shop, Trustpilot score, category, and DKK price range
   node scripts/buylist.mjs list --shop "Elgiganten" --category "Tech" --min-price 500 --max-price 3000 --sort price --order desc
+  node scripts/buylist.mjs list --min-trustpilot 4.0 --sort trustpilot --json
 
   # Filter by recipient, delivery status, or free-text search
   node scripts/buylist.mjs list --for "Me" --status "Ready for Pickup"
@@ -213,7 +216,7 @@ node scripts/buylist.mjs --help
 
   # Marking Bought auto-stamps both BoughtDate and ClosedDate (Europe/Copenhagen)
   node scripts/buylist.mjs update --id "ITM-20270101-120000" --status "Bought"
-  node scripts/buylist.mjs update --id "ITM-20270101-120000" --shop "Proshop" --price 2299
+  node scripts/buylist.mjs update --id "ITM-20270101-120000" --shop "Proshop" --trustpilot 4.6 --price 2299
   ```
 - **Archive vs. permanently delete**:
   ```bash
@@ -224,7 +227,7 @@ node scripts/buylist.mjs --help
   node scripts/buylist.mjs delete --id "ITM-20270101-120000" --hard
   ```
 
-- **Global flags & options:** `--sheet-id <id>`, `--sheet-name <name>` (default `Items`), `--sort <priority|shop|category|price|added|bought|closed>`, and `--order <asc|desc>`.
+- **Global flags & options:** `--sheet-id <id>`, `--sheet-name <name>` (default `Items`), `--sort <priority|shop|category|price|added|bought|closed|trustpilot>`, and `--order <asc|desc>`.
 - See [AGENTS.md](AGENTS.md) for the complete schema reference, safety rules, and direct `gsheets` CLI fallback recipes.
 
 ## Optional: Local `clasp` & GitHub Actions CI/CD
@@ -250,7 +253,7 @@ If any of those secrets are not configured, the `deploy` job skips gracefully wh
 - Keep your Google Sheet private to your Google account.
 - Never commit `.clasp.json`, `.clasprc.json`, `.env`, service-account keys, spreadsheet exports (`*.csv`, `*.tsv`, `*.xlsx`, `*.xls`, `*.ods`), or real spreadsheet IDs.
 - Enable **GitHub Secret Scanning & Push Protection** on public forks (**Settings → Code security**) so GitHub blocks pushes containing real OAuth tokens or keys automatically.
-- All writes use literal/plain-text storage (`RAW` in `scripts/buylist.mjs`, `'@'` text format across `A:E` and `G:N` in `Code.gs`) to prevent formula injection and date reformatting.
+- All writes use literal/plain-text storage (`RAW` in `scripts/buylist.mjs`, `'@'` text format across `A:E` and `G:N`, and `0.0` numeric format on `O` in `Code.gs`) to prevent formula injection and date reformatting.
 - All user-supplied values in `Index.html` are HTML-escaped and URLs are restricted to `http://` and `https://`.
 
 ## License

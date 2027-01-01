@@ -21,6 +21,7 @@ var HEADERS = [
   'Shop',
   'BoughtDate',
   'ClosedDate',
+  'TrustpilotScore',
 ];
 var CATEGORIES = ['Tech', 'Games', 'Books', 'Home', 'Clothing', 'Other'];
 var PRIORITIES = ['High', 'Medium', 'Low'];
@@ -60,7 +61,7 @@ function getSheet_() {
     sheet.setFrozenRows(1);
     return sheet;
   }
-  // Automatically append missing trailing headers (e.g. migrating 11- or 13-column sheets to A:N).
+  // Automatically append missing trailing headers (e.g. migrating 11-, 13-, or 14-column sheets to A:O).
   var existingHeader = sheet.getRange(1, 1, 1, HEADERS.length).getValues()[0];
   var needsUpdate = false;
   for (var i = 11; i < HEADERS.length; i++) {
@@ -89,6 +90,17 @@ function normalizeEnum_(value, allowed, fieldName) {
   throw new Error(
     'Invalid ' + fieldName + ' "' + str + '". Allowed: ' + allowed.join(', ') + '.'
   );
+}
+
+function parseTrustpilotScore_(value) {
+  if (value === undefined || value === null || String(value).trim() === '') {
+    return null;
+  }
+  var num = Number(String(value).trim().replace(',', '.'));
+  if (!isFinite(num) || isNaN(num) || num < 1 || num > 5) {
+    throw new Error('TrustpilotScore must be between 1.0 and 5.0 (or empty).');
+  }
+  return Math.round(num * 10) / 10;
 }
 
 function parsePrice_(value) {
@@ -167,6 +179,13 @@ function rowToItem_(row) {
     shop: formatCellString_(row[11]),
     boughtDate: formatCellString_(row[12]),
     closedDate: formatCellString_(row[13]),
+    trustpilotScore: (function (raw) {
+      if (raw === undefined || raw === null || String(raw).trim() === '') {
+        return null;
+      }
+      var num = Number(String(raw).trim().replace(',', '.'));
+      return isFinite(num) && !isNaN(num) ? Math.round(num * 10) / 10 : null;
+    })(row[14]),
   };
 }
 
@@ -186,6 +205,9 @@ function itemToRow_(item) {
     item.shop || '',
     item.boughtDate || '',
     item.closedDate || '',
+    item.trustpilotScore === null || item.trustpilotScore === undefined || item.trustpilotScore === ''
+      ? ''
+      : item.trustpilotScore,
   ];
 }
 
@@ -194,6 +216,7 @@ function applySafeRowFormats_(sheet, rowNum) {
   sheet.getRange(rowNum, 1, 1, 5).setNumberFormat('@');
   sheet.getRange(rowNum, 6, 1, 1).setNumberFormat('0.##');
   sheet.getRange(rowNum, 7, 1, 8).setNumberFormat('@');
+  sheet.getRange(rowNum, 15, 1, 1).setNumberFormat('0.0');
 }
 
 function generateUniqueId_(existingIds, baseDate) {
@@ -265,6 +288,7 @@ function addItem(input) {
       : '';
     var boughtDateVal = validateDate_(input.boughtDate, 'BoughtDate');
     var closedDateVal = validateDate_(input.closedDate, 'ClosedDate');
+    var trustpilotScoreVal = parseTrustpilotScore_(input.trustpilotScore);
 
     var sheet = getSheet_();
     var values = sheet.getDataRange().getValues();
@@ -298,6 +322,7 @@ function addItem(input) {
       shop: shopVal,
       boughtDate: boughtDateVal,
       closedDate: closedDateVal,
+      trustpilotScore: trustpilotScoreVal,
     };
 
     var nextRow = sheet.getLastRow() + 1;
@@ -375,6 +400,9 @@ function updateItem(id, patch) {
     }
     if (Object.prototype.hasOwnProperty.call(patch, 'shop')) {
       updated.shop = String(patch.shop === undefined || patch.shop === null ? '' : patch.shop).trim();
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, 'trustpilotScore')) {
+      updated.trustpilotScore = parseTrustpilotScore_(patch.trustpilotScore);
     }
 
     var today = todayCopenhagen_(new Date());

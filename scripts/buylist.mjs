@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Zero-dependency Shopping Atlas helper wrapping the authenticated `gsheets` CLI.
- * Enforces the 14-column A:N schema, enum/price/URL/date validation,
+ * Enforces the 15-column A:O schema, enum/price/URL/date/Trustpilot validation,
  * Europe/Copenhagen IDs/dates, auto-BoughtDate/ClosedDate lifecycle, full sort/filter,
  * and RAW batch writes (no service-account key or npm dependencies needed).
  */
@@ -30,13 +30,14 @@ export const HEADERS = [
   'Shop',
   'BoughtDate',
   'ClosedDate',
+  'TrustpilotScore',
 ];
 
 export const CATEGORIES = ['Tech', 'Games', 'Books', 'Home', 'Clothing', 'Other'];
 export const PRIORITIES = ['High', 'Medium', 'Low'];
 export const ACTIVE_STATUSES = ['Want', 'Ordered', 'Shipped', 'Ready for Pickup', 'Delivered'];
 export const STATUSES = [...ACTIVE_STATUSES, 'Bought', 'Archived'];
-export const SORT_FIELDS = ['priority', 'shop', 'category', 'price', 'added', 'bought', 'closed'];
+export const SORT_FIELDS = ['priority', 'shop', 'category', 'price', 'added', 'bought', 'closed', 'trustpilot'];
 const SORT_DEFAULT_ORDER = {
   priority: 'asc',
   shop: 'asc',
@@ -45,6 +46,7 @@ const SORT_DEFAULT_ORDER = {
   added: 'desc',
   bought: 'desc',
   closed: 'desc',
+  trustpilot: 'desc',
 };
 const PRIORITY_RANK = { High: 0, Medium: 1, Low: 2 };
 const STATUS_RANK = {
@@ -74,6 +76,7 @@ const VALUE_FLAGS = new Set([
   'shop',
   'bought-date',
   'closed-date',
+  'trustpilot',
   'search',
   'min-price',
   'max-price',
@@ -83,6 +86,7 @@ const VALUE_FLAGS = new Set([
   'bought-to',
   'closed-from',
   'closed-to',
+  'min-trustpilot',
   'sort',
   'order',
 ]);
@@ -99,6 +103,7 @@ const UPDATE_FIELDS = [
   'shop',
   'bought-date',
   'closed-date',
+  'trustpilot',
 ];
 
 class CliError extends Error {
@@ -121,6 +126,20 @@ export function normalizeEnum(value, allowed, fieldName) {
     );
   }
   return match;
+}
+
+export function parseTrustpilotScore(value, fieldName = 'trustpilot') {
+  if (value === undefined || value === null || String(value).trim() === '') {
+    return null;
+  }
+  const str = String(value).trim();
+  const num = Number(str.replace(',', '.'));
+  if (!Number.isFinite(num) || num < 1 || num > 5) {
+    throw new CliError(
+      `Invalid ${fieldName} "${str}". Must be between 1.0 and 5.0 (or empty).`
+    );
+  }
+  return Math.round(num * 10) / 10;
 }
 
 export function parsePrice(value, fieldName = 'price') {
@@ -259,6 +278,12 @@ export function rowToItem(row = []) {
     shop: String(row[11] ?? '').trim(),
     boughtDate: String(row[12] ?? '').trim(),
     closedDate: String(row[13] ?? '').trim(),
+    trustpilotScore: (() => {
+      const raw = row[14];
+      if (raw === undefined || raw === null || String(raw).trim() === '') return null;
+      const num = Number(String(raw).trim().replace(',', '.'));
+      return Number.isFinite(num) ? Math.round(num * 10) / 10 : null;
+    })(),
   };
 }
 
@@ -278,6 +303,7 @@ export function itemToRow(item) {
     item.shop || '',
     item.boughtDate || '',
     item.closedDate || '',
+    item.trustpilotScore === null || item.trustpilotScore === undefined ? '' : item.trustpilotScore,
   ];
 }
 
@@ -299,7 +325,7 @@ function readRows(spreadsheetId, sheetName) {
     'readonly',
     'read',
     spreadsheetId,
-    sheetRange(sheetName, 'A1:N'),
+    sheetRange(sheetName, 'A1:O'),
     '--value-render-option',
     'UNFORMATTED_VALUE',
     '--json',
@@ -479,6 +505,12 @@ function cmdList(spreadsheetId, sheetName, opts) {
     const to = validateDate(opts['closed-to'], 'closed-to');
     if (to) items = items.filter((it) => it.closedDate && it.closedDate <= to);
   }
+  if (opts['min-trustpilot'] !== undefined) {
+    const minTp = parseTrustpilotScore(opts['min-trustpilot'], 'min-trustpilot');
+    if (minTp !== null) {
+      items = items.filter((it) => it.trustpilotScore !== null && it.trustpilotScore >= minTp);
+    }
+  }
   if (opts.search !== undefined && String(opts.search).trim() !== '') {
     const needle = String(opts.search).trim().toLowerCase();
     items = items.filter((it) =>
@@ -525,6 +557,13 @@ function cmdList(spreadsheetId, sheetName, opts) {
       cmp = compareNullableStrings(a.boughtDate, b.boughtDate, dir);
     } else if (sortField === 'closed') {
       cmp = compareNullableStrings(a.closedDate, b.closedDate, dir);
+    } else if (sortField === 'trustpilot') {
+      const hasA = a.trustpilotScore !== null && a.trustpilotScore !== undefined;
+      const hasB = b.trustpilotScore !== null && b.trustpilotScore !== undefined;
+      if (!hasA && !hasB) cmp = 0;
+      else if (!hasA) cmp = 1;
+      else if (!hasB) cmp = -1;
+      else cmp = (a.trustpilotScore - b.trustpilotScore) * dir;
     } else {
       const pA = PRIORITY_RANK[a.priority] ?? 9;
       const pB = PRIORITY_RANK[b.priority] ?? 9;
@@ -569,6 +608,7 @@ function cmdAdd(spreadsheetId, sheetName, opts, now = new Date()) {
   const shopVal = opts.shop !== undefined ? String(opts.shop).trim() : '';
   let boughtDateVal = validateDate(opts['bought-date'], 'bought-date');
   let closedDateVal = validateDate(opts['closed-date'], 'closed-date');
+  const trustpilotScoreVal = parseTrustpilotScore(opts.trustpilot, 'trustpilot');
 
   const rows = readRows(spreadsheetId, sheetName);
   if (rows.length > 0 && !isRowEmpty(rows[0])) {
@@ -604,12 +644,13 @@ function cmdAdd(spreadsheetId, sheetName, opts, now = new Date()) {
     shop: shopVal,
     boughtDate: boughtDateVal,
     closedDate: closedDateVal,
+    trustpilotScore: trustpilotScoreVal,
   };
 
   runBatchRaw(spreadsheetId, [
     {
       op: 'append',
-      range: sheetRange(sheetName, 'A:N'),
+      range: sheetRange(sheetName, 'A:O'),
       value_input: 'RAW',
       data: [itemToRow(newItem)],
     },
@@ -681,6 +722,9 @@ function cmdUpdate(spreadsheetId, sheetName, opts, now = new Date()) {
   if (Object.prototype.hasOwnProperty.call(opts, 'shop')) {
     updated.shop = String(opts.shop ?? '').trim();
   }
+  if (Object.prototype.hasOwnProperty.call(opts, 'trustpilot')) {
+    updated.trustpilotScore = parseTrustpilotScore(opts.trustpilot, 'trustpilot');
+  }
 
   const today = formatDateCopenhagen(now);
 
@@ -709,7 +753,7 @@ function cmdUpdate(spreadsheetId, sheetName, opts, now = new Date()) {
   runBatchRaw(spreadsheetId, [
     {
       op: 'write',
-      range: sheetRange(sheetName, `A${rowNum}:N${rowNum}`),
+      range: sheetRange(sheetName, `A${rowNum}:O${rowNum}`),
       value_input: 'RAW',
       data: [itemToRow(updated)],
     },
@@ -777,6 +821,7 @@ export function formatTable(items) {
     { key: 'item', label: 'Item', max: 26 },
     { key: 'for', label: 'For', max: 10 },
     { key: 'shop', label: 'Shop', max: 12 },
+    { key: 'trustpilotScore', label: 'TP', max: 4, format: (v) => (v === null || v === undefined ? '' : Number(v).toFixed(1)) },
     { key: 'category', label: 'Category', max: 9 },
     {
       key: 'price',
@@ -810,18 +855,19 @@ Commands:
        [--added-from <YYYY-MM-DD>] [--added-to <YYYY-MM-DD>]
        [--bought-from <YYYY-MM-DD>] [--bought-to <YYYY-MM-DD>]
        [--closed-from <YYYY-MM-DD>] [--closed-to <YYYY-MM-DD>]
+       [--min-trustpilot <1.0-5.0>]
        [--search <text>] [--sort <${SORT_FIELDS.join('|')}>] [--order <asc|desc>]
        [--json | --table]
 
   add --item "<name>" [--for "Me"] [--shop ""] [--occasion "Everyday"] [--category "Other"]
       [--price 0] [--priority "Medium"] [--status "Want"]
       [--bought-date <YYYY-MM-DD>] [--closed-date <YYYY-MM-DD>]
-      [--url ""] [--notes ""]
+      [--trustpilot <1.0-5.0>] [--url ""] [--notes ""]
 
   update --id "<ID>" [--item ...] [--for ...] [--shop ...] [--occasion ...] [--category ...]
          [--price ...] [--priority ...] [--status ...]
          [--bought-date <YYYY-MM-DD>] [--closed-date <YYYY-MM-DD>]
-         [--url ...] [--notes ...]
+         [--trustpilot <1.0-5.0>] [--url ...] [--notes ...]
 
   delete --id "<ID>" [--hard]
       Archive (Status=Archived, stamps ClosedDate if blank, preserves BoughtDate).
